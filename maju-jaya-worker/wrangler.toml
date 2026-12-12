@@ -1,0 +1,13 @@
+name = "maju-jaya-ai-toolbox"
+main = "src/worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+ALLOWED_ORIGIN = "*"
+# Ganti nama model sesuai provider free tier aktif Anda saat ini
+PRIMARY_MODEL = "gemini-2.5-flash"
+SECONDARY_MODEL = "llama-3.3-70b-versatile"
+
+# Simpan API key lewat wrangler secret (JANGAN tulis langsung di file ini):
+# npx wrangler secret put GEMINI_API_KEY
+# npx wrangler secret put GROQ_API_KEY
