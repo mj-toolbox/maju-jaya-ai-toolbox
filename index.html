@@ -1,0 +1,1013 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#fef3c7">
+<title>Maju Jaya Stationery — AI Office Toolbox</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#fffdf7;
+  --cream:#fffbeb;
+  --card:#ffffff;
+  --red:#c81d25;
+  --red-dark:#a5141b;
+  --red-soft:#fef2f2;
+  --yellow:#facc15;
+  --yellow-warm:#fde047;
+  --yellow-soft:#fef9c3;
+  --ink:#1e293b;
+  --muted:#64748b;
+  --line:#f1e8d8;
+  --shadow:0 10px 28px rgba(180,83,9,.07);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  font-family:"Plus Jakarta Sans",system-ui,-apple-system,sans-serif;
+  color:var(--ink);
+  background:
+    radial-gradient(circle at 12% 0%, #fef08a66 0%, transparent 35%),
+    radial-gradient(circle at 88% 0%, #fde68a88 0%, transparent 40%),
+    linear-gradient(180deg,#fffbeb 0%,#fffdf8 28%,#fffaf0 100%);
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+button,input,textarea,select{font:inherit}
+button{cursor:pointer}
+
+/* HEADER */
+.topbar{
+  height:68px;
+  flex:none;
+  padding:0 22px;
+  background:linear-gradient(90deg,#fffdf5 0%,#fef9c3 65%,#fde68a 100%);
+  border-bottom:2px solid #fde047;
+  display:grid;
+  grid-template-columns:1fr auto 1fr;
+  align-items:center;
+  gap:12px;
+}
+.brand-area{display:flex;align-items:center;gap:14px;min-width:0}
+.brand-logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit}
+.logo-img{height:38px;width:auto;object-fit:contain;display:block}
+.mj-emblem{
+  width:40px;height:40px;border-radius:12px;background:var(--red);color:#fff;
+  display:grid;place-items:center;font-weight:800;font-size:15px;
+  box-shadow:0 4px 10px rgba(200,29,37,.25);flex:none
+}
+.brand-name b{display:block;font-size:15px;color:var(--red);line-height:1.15}
+.brand-name span{display:block;font-size:11px;color:#78350f;font-weight:600}
+.brand-sep{width:1px;height:30px;background:#eab30866;flex:none}
+.toolbox-tag{display:flex;align-items:center;gap:8px;min-width:0}
+.spark-badge{
+  width:28px;height:28px;border-radius:9px;background:#fef08a;border:1px solid #facc15;
+  display:grid;place-items:center;color:#ca8a04;font-size:14px;flex:none
+}
+.toolbox-tag b{display:block;font-size:12.5px;color:var(--red)}
+.toolbox-tag small{display:block;font-size:11px;color:#57534e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* CENTER PILL SWITCH */
+.mode-pill{
+  display:inline-flex;align-items:center;gap:4px;
+  background:#fff;padding:4px;border-radius:999px;
+  border:1.5px solid #fde047;
+  box-shadow:0 4px 12px rgba(180,83,9,.08);
+}
+.mode-btn{
+  border:0;background:transparent;padding:7px 18px;border-radius:999px;
+  font-size:12.5px;font-weight:800;color:#475569;
+  display:inline-flex;align-items:center;gap:6px;transition:.16s;
+}
+.mode-btn.active{
+  background:var(--red);color:#fff;
+  box-shadow:0 3px 10px rgba(200,29,37,.28);
+}
+.mode-btn:not(.active):hover{background:#fef9c3;color:var(--ink)}
+
+/* TOP RIGHT */
+.top-right{display:flex;align-items:center;justify-content:flex-end;gap:10px}
+.mascot-chip{
+  display:flex;align-items:center;gap:6px;
+  background:#fff8dc;border:1px solid #fcd34d;border-radius:999px;
+  padding:4px 12px 4px 5px;font-size:11px;font-weight:700;color:#92400e
+}
+
+/* MAIN WORKSPACE (FIT 1 DESKTOP SCREEN) */
+.workspace{
+  flex:1;min-height:0;padding:14px 18px 16px;
+  display:flex;flex-direction:column
+}
+.grid-3{
+  flex:1;min-height:0;
+  display:grid;
+  grid-template-columns:280px minmax(390px,1.25fr) minmax(340px,1fr);
+  gap:15px;
+}
+
+/* PANEL CARD WITH RED HEADER */
+.panel{
+  background:var(--card);
+  border-radius:20px;
+  border:1.5px solid #f3e8d2;
+  box-shadow:var(--shadow);
+  display:flex;flex-direction:column;min-height:0;overflow:hidden;
+}
+.panel-head{
+  background:linear-gradient(90deg,var(--red) 0%,#dc2626 100%);
+  color:#fff;
+  padding:11px 15px;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;
+}
+.panel-title{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:800}
+.num-badge{
+  width:24px;height:24px;border-radius:999px;background:#fff;color:var(--red);
+  display:grid;place-items:center;font-size:12.5px;font-weight:800;flex:none
+}
+.head-pill{
+  border:1px solid rgba(255,255,255,.45);
+  background:rgba(255,255,255,.14);
+  color:#fff;border-radius:999px;padding:4px 11px;
+  font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:5px
+}
+.head-pill:hover{background:rgba(255,255,255,.25)}
+.info-dot{
+  width:20px;height:20px;border-radius:999px;background:#fff;color:var(--red);
+  display:grid;place-items:center;font-size:11px;font-weight:900
+}
+.panel-body{
+  flex:1;min-height:0;padding:13px;
+  display:flex;flex-direction:column;gap:10px;overflow-y:auto;
+  position:relative;
+}
+
+/* COL 1: UPLOAD */
+.dropzone{
+  flex:1;min-height:175px;
+  border:1.5px dashed #f3c6c6;
+  background:linear-gradient(180deg,#fffafa 0%,#fff6f6 100%);
+  border-radius:16px;
+  padding:14px 12px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+  transition:.15s;
+}
+.dropzone.drag{border-color:var(--red);background:#fef2f2;transform:scale(.995)}
+.upload-graphic{margin-bottom:6px}
+.dropzone b{font-size:14px;color:var(--ink);margin-bottom:3px}
+.dropzone p{margin:0 0 11px;font-size:11px;color:var(--muted);line-height:1.4}
+.btn-red{
+  border:0;background:var(--red);color:#fff;
+  border-radius:999px;padding:9px 20px;font-size:12.5px;font-weight:800;
+  display:inline-flex;align-items:center;gap:7px;
+  box-shadow:0 5px 14px rgba(200,29,37,.28);transition:.15s
+}
+.btn-red:hover:not(:disabled){background:var(--red-dark);transform:translateY(-1px)}
+.btn-red:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+
+.file-limit-box{
+  flex:none;display:flex;align-items:center;gap:10px;
+  background:#fff5f5;border:1px solid #fecaca;border-radius:13px;padding:8px 11px
+}
+.bulb-ico{
+  width:30px;height:30px;border-radius:999px;background:#fef08a;
+  display:grid;place-items:center;font-size:15px;flex:none
+}
+.file-limit-box b{display:block;font-size:11.5px;color:var(--red)}
+.file-limit-box span{display:block;font-size:10.5px;color:#b91c1c}
+
+.uploaded-list{
+  display:flex;flex-direction:column;gap:6px;max-height:115px;overflow-y:auto;flex:none
+}
+.file-chip{
+  display:flex;align-items:center;gap:8px;padding:6px 9px;
+  background:#fff;border:1px solid #f1e8d8;border-radius:10px
+}
+.file-ext{
+  font-size:9.5px;font-weight:800;background:#fef3c7;color:#92400e;
+  padding:2px 6px;border-radius:6px
+}
+.file-meta{flex:1;min-width:0}
+.file-meta b{display:block;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file-meta small{font-size:9.5px;color:var(--muted)}
+.file-rm{border:0;background:none;color:#94a3b8;font-size:15px;padding:0 3px}
+.file-rm:hover{color:var(--red)}
+
+/* COL 2: CATEGORY TABS + CHECKBOX CARDS */
+.cat-row{display:flex;gap:6px;flex-wrap:wrap;flex:none}
+.cat-pill{
+  border:1.5px solid #f1e8d8;background:#fff;color:#334155;
+  border-radius:12px;padding:6px 10px;font-size:11px;font-weight:700;
+  display:inline-flex;align-items:center;gap:6px;transition:.14s
+}
+.cat-pill:hover{background:#fffbeb;border-color:#fde047}
+.cat-pill.active{
+  background:linear-gradient(180deg,#fef08a 0%,#facc15 100%);
+  border-color:#eab308;color:#1e293b;font-weight:800;
+  box-shadow:0 3px 10px rgba(234,179,8,.25);
+}
+.cat-ico{
+  width:18px;height:18px;border-radius:5px;display:grid;place-items:center;
+  font-size:10px;font-weight:900;color:#fff
+}
+.cat-badge{
+  background:var(--red);color:#fff;font-size:9.5px;font-weight:800;
+  padding:1px 6px;border-radius:999px
+}
+
+.task-list{
+  flex:1;min-height:0;overflow-y:auto;
+  display:flex;flex-direction:column;gap:8px;padding-right:2px
+}
+.task-card{
+  display:flex;align-items:center;gap:11px;
+  padding:10px 12px;border-radius:14px;
+  border:1.5px solid #f1ece1;background:#fff;
+  box-shadow:0 2px 8px rgba(15,23,42,.03);
+  cursor:pointer;transition:.14s;user-select:none
+}
+.task-card:hover{border-color:#fcd34d;background:#fffdf5}
+.task-card.checked{
+  border-color:#f59e0b;
+  background:linear-gradient(90deg,#fef9c355 0%,#ffffff 100%);
+  box-shadow:0 4px 12px rgba(245,158,11,.12);
+}
+.task-card input[type="checkbox"]{
+  width:17px;height:17px;accent-color:var(--red);border-radius:5px;flex:none;cursor:pointer
+}
+.task-icon{
+  width:36px;height:36px;border-radius:10px;
+  display:grid;place-items:center;font-size:16px;flex:none
+}
+.task-info{flex:1;min-width:0}
+.task-info b{display:block;font-size:12.5px;color:var(--ink)}
+.task-info span{display:block;font-size:11px;color:var(--muted)}
+.pop-badge{
+  background:#fff7ed;border:1px solid #fed7aa;color:#c2410c;
+  font-size:10px;font-weight:800;padding:3px 9px;border-radius:999px;flex:none
+}
+.chev{color:#94a3b8;font-size:14px;font-weight:700;flex:none}
+
+.tips-banner{
+  flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  background:linear-gradient(90deg,#fef9c3 0%,#fde68a 100%);
+  border:1px dashed #eab308;border-radius:12px;padding:8px 12px;font-size:11px;color:#713f12
+}
+.tips-banner strong{color:var(--red)}
+
+/* COL 3: INSTRUCTIONS & OUTPUT */
+.field-label{
+  display:flex;align-items:center;gap:6px;
+  font-size:12px;font-weight:800;color:var(--ink);margin-bottom:5px
+}
+.extra-textarea{
+  width:100%;height:62px;resize:none;
+  border:1.5px solid #ece5d8;border-radius:13px;padding:9px 11px;
+  font-size:11.5px;background:#fff;outline:0
+}
+.extra-textarea:focus,.lang-select:focus{
+  border-color:#f59e0b;box-shadow:0 0 0 3px rgba(250,204,21,.28)
+}
+.lang-row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.lang-select{
+  width:100%;border:1.5px solid #ece5d8;border-radius:12px;
+  padding:8px 10px;font-size:12px;font-weight:600;background:#fff;outline:0
+}
+.btn-yellow{
+  border:1.5px solid #eab308;
+  background:linear-gradient(180deg,#fef08a 0%,#facc15 100%);
+  color:#1e293b;border-radius:12px;padding:8px 13px;font-size:11.5px;font-weight:800;
+  display:inline-flex;align-items:center;gap:5px;white-space:nowrap
+}
+.btn-yellow:hover{filter:brightness(.98)}
+
+.btn-generate{
+  width:100%;border:0;
+  background:linear-gradient(90deg,var(--red) 0%,#e11d48 100%);
+  color:#fff;border-radius:13px;padding:10px 16px;font-size:13px;font-weight:800;
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  box-shadow:0 6px 16px rgba(200,29,37,.28);transition:.15s
+}
+.btn-generate:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.03)}
+.btn-generate:disabled{opacity:.48;cursor:not-allowed;box-shadow:none}
+
+.note-bar{
+  flex:none;background:#fef9c3;border:1px solid #fde047;border-radius:11px;
+  padding:7px 10px;font-size:11px;color:#713f12;display:flex;align-items:center;gap:6px
+}
+.note-bar.loading{background:#fef08a;border-color:#eab308;font-weight:700}
+.note-bar.ok{background:#dcfce7;border-color:#86efac;color:#166534;font-weight:700}
+.note-bar.err{background:#fee2e2;border-color:#fca5a5;color:#991b1b;font-weight:700}
+
+.output-card{
+  flex:1;min-height:0;display:flex;flex-direction:column;
+  border:1.5px solid #f1e8d8;border-radius:15px;background:#fff;overflow:hidden
+}
+.output-top{
+  padding:7px 11px;border-bottom:1px solid #f3ece0;background:#fffdf7;
+  display:flex;align-items:center;justify-content:space-between;gap:6px;flex:none
+}
+.output-top b{font-size:12px;color:var(--red);display:flex;align-items:center;gap:6px}
+.out-btns{display:flex;gap:5px}
+.mini-pill{
+  border:1px solid #e2e8f0;background:#fff;color:#334155;
+  border-radius:9px;padding:4px 9px;font-size:10.5px;font-weight:700
+}
+.mini-pill:hover{background:#fef9c3;border-color:#facc15}
+.output-box{
+  flex:1;min-height:0;margin:8px;border:1.5px dashed #e2e8f0;border-radius:12px;
+  background:#fcfcfd;padding:10px 12px;overflow-y:auto;
+  display:flex;flex-direction:column
+}
+.output-placeholder{
+  margin:auto;text-align:center;color:var(--muted);font-size:11px
+}
+.output-placeholder b{display:block;color:var(--ink);font-size:12.5px;margin:4px 0 2px}
+.output-text{
+  white-space:pre-wrap;font-size:12px;line-height:1.55;color:var(--ink)
+}
+.artifacts{
+  display:flex;flex-wrap:wrap;gap:6px;padding:7px 10px;
+  border-top:1px solid #f1e8d8;background:#fffbeb;flex:none
+}
+
+/* AI CHAT VIEW */
+.chat-panel{flex:1;min-height:0;max-width:980px;width:100%;margin:0 auto}
+.chat-body{
+  flex:1;min-height:0;overflow-y:auto;padding:14px;
+  display:flex;flex-direction:column;gap:10px;background:#fffdf8
+}
+.bubble{max-width:78%;padding:10px 14px;border-radius:15px;font-size:12.5px;white-space:pre-wrap}
+.bubble.ai{background:#fff;border:1.5px solid #f1e8d8;align-self:flex-start}
+.bubble.user{background:var(--red);color:#fff;align-self:flex-end}
+.chat-foot{
+  padding:10px 14px;border-top:1.5px solid #f1e8d8;background:#fff;
+  display:flex;flex-direction:column;gap:7px;flex:none
+}
+.chat-chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{
+  background:#fef9c3;border:1px solid #facc15;color:#713f12;
+  border-radius:999px;padding:3px 10px;font-size:10.5px;font-weight:700;
+  display:inline-flex;align-items:center;gap:6px
+}
+.chip button{border:0;background:none;color:inherit;font-weight:900;padding:0}
+.chat-bar{display:flex;gap:8px;align-items:center}
+.chat-bar textarea{
+  flex:1;height:40px;resize:none;border:1.5px solid #ece5d8;border-radius:12px;padding:9px 11px;outline:0
+}
+
+/* MODAL EXPAND OUTPUT */
+.backdrop{
+  position:fixed;inset:0;background:rgba(15,23,42,.42);backdrop-filter:blur(3px);
+  display:grid;place-items:center;padding:16px;z-index:50
+}
+.modal{
+  background:#fff;border-radius:20px;border:2px solid #fde047;
+  width:min(860px,100%);max-height:85vh;display:flex;flex-direction:column;overflow:hidden;
+  box-shadow:0 20px 50px rgba(0,0,0,.22)
+}
+.modal-body{padding:16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+
+.toast{
+  position:fixed;bottom:16px;right:16px;background:var(--red);color:#fff;
+  padding:9px 15px;border-radius:999px;font-size:11.5px;font-weight:700;
+  opacity:0;transition:.2s;z-index:60;pointer-events:none;box-shadow:0 6px 18px rgba(200,29,37,.3)
+}
+.toast.show{opacity:1}
+.hidden{display:none!important}
+.fileinput{display:none}
+
+@media(max-width:1080px){
+  html,body{height:auto;overflow:auto}
+  .topbar{grid-template-columns:1fr;height:auto;padding:10px 14px;text-align:center}
+  .brand-area,.top-right{justify-content:center;flex-wrap:wrap}
+  .workspace{overflow:visible}
+  .grid-3{grid-template-columns:1fr}
+  .panel{min-height:380px}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand-area">
+    <div class="brand-logo">
+      <img src="Asset 8.jpg" alt="Maju Jaya Stationery" class="logo-img"
+           onerror="this.style.display='none';document.getElementById('mj-svg-logo').style.display='flex';">
+      <div id="mj-svg-logo" style="display:none;align-items:center;gap:9px">
+        <div class="mj-emblem">MJ</div>
+        <div class="brand-name">
+          <b>Maju Jaya Stationery</b>
+          <span>Semangat Maju, Semangat Jaya</span>
+        </div>
+      </div>
+    </div>
+    <div class="brand-sep"></div>
+    <div class="toolbox-tag">
+      <div class="spark-badge">✦</div>
+      <div>
+        <b>AI Office Toolbox</b>
+        <small>Bekerja lebih mudah, lebih cepat!</small>
+      </div>
+    </div>
+  </div>
+
+  <div class="mode-pill" role="tablist">
+    <button class="mode-btn active" id="tab-easy" type="button">⚡ Easy Mode</button>
+    <button class="mode-btn" id="tab-chat" type="button">✦ AI Chat</button>
+  </div>
+
+  <div class="top-right">
+    <div class="mascot-chip" title="Smart Assistant Siap Membantu">
+      <span style="width:22px;height:22px;border-radius:999px;background:#facc15;display:grid;place-items:center">😊</span>
+      <span>Smart Assistant</span>
+    </div>
+  </div>
+</header>
+
+<main class="workspace">
+  <!-- EASY MODE: 3 KOLOM -->
+  <section id="view-easy" class="grid-3">
+    <!-- KOLOM 1: UPLOAD FILE -->
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title"><span class="num-badge">1</span> Upload File</div>
+        <span class="info-dot" title="Mendukung PDF, DOCX, XLSX, PPTX, JPG, PNG, TXT, CSV">i</span>
+      </div>
+      <div class="panel-body">
+        <div class="dropzone" id="drop">
+          <div class="upload-graphic">
+            <svg width="62" height="52" viewBox="0 0 62 52" fill="none">
+              <rect x="10" y="6" width="32" height="38" rx="7" fill="#e2e8f0"/>
+              <rect x="16" y="13" width="18" height="3.5" rx="1.75" fill="#94a3b8"/>
+              <rect x="16" y="20" width="14" height="3.5" rx="1.75" fill="#94a3b8"/>
+              <rect x="16" y="27" width="16" height="3.5" rx="1.75" fill="#94a3b8"/>
+              <circle cx="42" cy="34" r="13" fill="#c81d25"/>
+              <path d="M42 28V40M42 28L37.5 32.5M42 28L46.5 32.5" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M51 14L55 11M53 20H58" stroke="#facc15" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <b>Tarik &amp; Lepas File di sini</b>
+          <p>atau pilih file dari perangkat Anda<br>(PDF, DOCX, XLSX, PPTX, JPG, PNG, TXT, CSV)</p>
+          <button class="btn-red" id="browse" type="button">📁 Pilih File</button>
+          <input class="fileinput" id="files" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.jpg,.jpeg,.png,.webp">
+        </div>
+
+        <div class="uploaded-list hidden" id="filelist"></div>
+
+        <div class="file-limit-box">
+          <div class="bulb-ico">💡</div>
+          <div>
+            <b>Ukuran File</b>
+            <span>Maks. 10 MB per file · <span id="file-count-label">0 file dipilih</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- KOLOM 2: PILIH PEKERJAAN -->
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title"><span class="num-badge">2</span> Pilih Pekerjaan</div>
+        <button class="head-pill" id="reset-checks" type="button">↻ Reset</button>
+      </div>
+      <div class="panel-body">
+        <div class="cat-row" id="cat-row"></div>
+        <div class="task-list" id="task-list"></div>
+        <div class="tips-banner">
+          <span>👑 <strong>Tips:</strong> <span id="tips-text">Pilih satu atau beberapa pekerjaan sesuai kebutuhan Anda.</span></span>
+          <span>✏️📐</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- KOLOM 3: INSTRUKSI & OUTPUT -->
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title"><span class="num-badge">3</span> Instruksi &amp; Output</div>
+        <button class="head-pill" id="expand-output" type="button">⤢ Perbesar</button>
+      </div>
+      <div class="panel-body">
+        <div>
+          <div class="field-label">⚙ Instruksi Tambahan (Opsional)</div>
+          <textarea class="extra-textarea" id="extra" placeholder="Contoh: Perbaiki kualitas gambar, buat bahasa formal kantor, maksimal 8 slide..."></textarea>
+        </div>
+
+        <div>
+          <div class="field-label">🎯 Bahasa Output</div>
+          <div class="lang-row">
+            <select class="lang-select" id="language">
+              <option value="Bahasa Indonesia">🌐 Bahasa Indonesia</option>
+              <option value="English">🌐 English</option>
+              <option value="Sesuai file sumber">🌐 Sesuai file sumber</option>
+            </select>
+            <button class="btn-yellow" id="cycle-lang" type="button">⇄ Ubah Bahasa</button>
+          </div>
+        </div>
+
+        <button class="btn-generate" id="generate" type="button" disabled>⚡ Generate Hasil</button>
+
+        <div class="note-bar" id="status-bar">⚡ <span><strong>Keterangan:</strong> Hasil akan ditampilkan di bawah ini setelah proses selesai.</span></div>
+
+        <div class="output-card">
+          <div class="output-top">
+            <b id="output-title">🖼 Area Output</b>
+            <div class="out-btns">
+              <button class="mini-pill" id="copy-out" type="button">📋 Salin</button>
+              <button class="mini-pill" id="dl-txt" type="button">⬇ Unduh</button>
+            </div>
+          </div>
+          <div class="output-box" id="output-box">
+            <div class="output-placeholder" id="output-placeholder">
+              <div style="font-size:26px">🖼️✨</div>
+              <b>Hasil akan muncul di sini</b>
+              <span>Setelah proses selesai, Anda bisa menyalin atau mengunduh hasilnya.</span>
+            </div>
+            <div class="output-text hidden" id="output-text"></div>
+          </div>
+          <div class="artifacts hidden" id="artifacts"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- AI CHAT VIEW -->
+  <section id="view-chat" class="panel chat-panel hidden">
+    <div class="panel-head">
+      <div class="panel-title"><span class="num-badge">AI</span> AI Chat — Maju Jaya Stationery</div>
+      <button class="head-pill" id="clear-chat" type="button">↻ Reset Chat</button>
+    </div>
+    <div class="chat-body" id="chat-messages">
+      <div class="bubble ai">Halo! Selamat datang di Maju Jaya Stationery AI Office Toolbox. Unggah file atau ketik kebutuhan administrasi kantor Anda untuk mulai berdiskusi.</div>
+    </div>
+    <div class="chat-foot">
+      <div class="chat-chips" id="chat-chips"></div>
+      <div class="chat-bar">
+        <button class="btn-yellow" id="chat-attach" type="button">+ File</button>
+        <input class="fileinput" id="chat-file-input" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.jpg,.jpeg,.png,.webp">
+        <textarea id="chat-text" placeholder="Ketik pesan atau instruksi bebas... (Enter untuk kirim)"></textarea>
+        <button class="btn-red" id="chat-send" type="button">Kirim ↑</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- MODAL PERBESAR OUTPUT -->
+<div class="backdrop hidden" id="modal-output">
+  <div class="modal" style="width:min(860px,100%)">
+    <div class="panel-head">
+      <div class="panel-title" id="modal-out-title">Hasil Lengkap</div>
+      <div style="display:flex;gap:6px">
+        <button class="head-pill" id="modal-copy" type="button">📋 Salin</button>
+        <button class="head-pill" id="close-output" type="button">Tutup</button>
+      </div>
+    </div>
+    <div class="modal-body" style="white-space:pre-wrap;font-size:13px;line-height:1.65" id="modal-out-body"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// =========================================================================
+// KONFIGURASI BACKEND (ATUR DI KODE / CLOUDFLARE, BUKAN DI UI PUBLIK)
+// API key provider AI disimpan di Cloudflare Worker Secrets / Environment.
+// =========================================================================
+const APP_CONFIG = {
+  BACKEND_URL: "",      // Contoh: "https://maju-jaya-ai-toolbox.<subdomain>.workers.dev"
+  MODEL_MODE: "smart"   // "smart" (race selektif + evaluasi + fallback) | "eco" (hemat kuota)
+};
+
+const MAX_SIZE = 10 * 1024 * 1024;
+const ALLOWED = new Set(["pdf","doc","docx","xls","xlsx","csv","ppt","pptx","txt","jpg","jpeg","png","webp"]);
+
+const CATEGORIES = [
+  {
+    id: "img", label: "Image & Visual", badgeColor: "#facc15", ico: "✦",
+    tasks: [
+      { id: "img-edit", title: "Edit atau perbaiki gambar", desc: "Sesuaikan gambar dengan kebutuhan Anda", icon: "🖼️", bg: "#dbeafe", popular: true },
+      { id: "img-ppt", title: "Ubah gambar menjadi presentasi PowerPoint", desc: "Jadikan gambar Anda dalam format PPT", icon: "📊", bg: "#ffedd5" },
+      { id: "img-analyze", title: "Analisis gambar", desc: "Dapatkan informasi dari gambar", icon: "🔍", bg: "#dcfce7" },
+      { id: "img-extract", title: "Ekstrak informasi dari gambar", desc: "Ambil teks, angka, dan tabel dari gambar", icon: "🔠", bg: "#ede9fe" }
+    ]
+  },
+  {
+    id: "xls", label: "Excel & Data", badgeColor: "#16a34a", ico: "⊞",
+    tasks: [
+      { id: "xls-analyze", title: "Analisis data Excel", desc: "Temukan tren, anomali, dan ringkasan angka", icon: "📈", bg: "#dcfce7", popular: true },
+      { id: "xls-clean", title: "Rapikan tabel", desc: "Standarkan kolom, format data, dan hapus duplikasi", icon: "🧹", bg: "#fef9c3" },
+      { id: "xls-report", title: "Buat laporan berdasarkan data", desc: "Ubah data spreadsheet menjadi laporan siap baca", icon: "📑", bg: "#dbeafe" },
+      { id: "xls-extract", title: "Ekstrak dan olah data", desc: "Susun ulang data menjadi tabel terstruktur", icon: "⚙️", bg: "#f3e8ff" }
+    ]
+  },
+  {
+    id: "doc", label: "PDF & Documents", badgeColor: "#dc2626", ico: "📄",
+    tasks: [
+      { id: "doc-sum", title: "Ringkas dokumen", desc: "Intisari tujuan, poin utama, dan kesimpulan", icon: "📝", bg: "#fee2e2", popular: true },
+      { id: "doc-extract", title: "Ekstrak informasi", desc: "Ambil tanggal, nominal, pihak, dan ketentuan kunci", icon: "📌", bg: "#fef3c7" },
+      { id: "doc-format", title: "Perbaiki format dokumen", desc: "Rapikan struktur, hierarki judul, dan tata bahasa", icon: "✨", bg: "#dbeafe" },
+      { id: "doc-trans", title: "Terjemahkan dokumen", desc: "Terjemahkan isi dokumen dengan struktur terjaga", icon: "🌐", bg: "#dcfce7" },
+      { id: "doc-new", title: "Buat dokumen baru berdasarkan referensi", desc: "Susun dokumen baru dari file lampiran", icon: "📂", bg: "#ede9fe" }
+    ]
+  },
+  {
+    id: "ppt", label: "Presentasi", badgeColor: "#2563eb", ico: "🖥",
+    tasks: [
+      { id: "ppt-doc", title: "Buat PowerPoint dari dokumen", desc: "Ubah dokumen menjadi slide presentasi terstruktur", icon: "📽️", bg: "#dbeafe", popular: true },
+      { id: "ppt-data", title: "Buat presentasi dari data", desc: "Sajikan insight data dalam bentuk slide", icon: "📊", bg: "#ffedd5" },
+      { id: "ppt-fix", title: "Perbaiki isi dan struktur presentasi", desc: "Evaluasi alur slide dan keterbacaan materi", icon: "🎯", bg: "#dcfce7" }
+    ]
+  },
+  {
+    id: "adm", label: "Administrasi", badgeColor: "#9333ea", ico: "🏢",
+    tasks: [
+      { id: "adm-letter", title: "Buat surat resmi", desc: "Format surat dinas/perusahaan baku siap pakai", icon: "✉️", bg: "#fee2e2", popular: true },
+      { id: "adm-report", title: "Buat laporan", desc: "Laporan kegiatan atau operasional kantor", icon: "📋", bg: "#fef9c3" },
+      { id: "adm-minutes", title: "Buat notulen rapat", desc: "Agenda, keputusan, dan tindak lanjut (PIC)", icon: "🗒️", bg: "#dbeafe" },
+      { id: "adm-sop", title: "Buat SOP", desc: "Standard Operating Procedure langkah demi langkah", icon: "🧭", bg: "#dcfce7" },
+      { id: "adm-summary", title: "Buat ringkasan pekerjaan", desc: "Rekap progres harian/mingguan tim", icon: "✅", bg: "#ede9fe" }
+    ]
+  }
+];
+
+const state = {
+  activeCat: "img",
+  checked: new Map(),
+  files: [],
+  chatFiles: [],
+  outputText: ""
+};
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const extOf = n => (String(n).toLowerCase().split(".").pop() || "");
+const fmtBytes = b => b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
+const apiBase = () => APP_CONFIG.BACKEND_URL.trim().replace(/\/+$/, "");
+
+function toast(msg) {
+  const el = $("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), 2200);
+}
+
+function setStatus(cls, html) {
+  const bar = $("status-bar");
+  bar.className = "note-bar" + (cls ? " " + cls : "");
+  bar.innerHTML = html;
+}
+
+function renderCategories() {
+  const row = $("cat-row");
+  row.innerHTML = "";
+  CATEGORIES.forEach(cat => {
+    const count = cat.tasks.filter(t => state.checked.has(t.id)).length;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cat-pill" + (cat.id === state.activeCat ? " active" : "");
+    btn.innerHTML = `
+      <span class="cat-ico" style="background:${cat.badgeColor};color:${cat.id==='img'?'#1e293b':'#fff'}">${cat.ico}</span>
+      <span>${esc(cat.label)}</span>
+      ${count ? `<span class="cat-badge">${count}</span>` : ""}
+    `;
+    btn.onclick = () => {
+      state.activeCat = cat.id;
+      renderCategories();
+      renderTasks();
+    };
+    row.append(btn);
+  });
+}
+
+function renderTasks() {
+  const cat = CATEGORIES.find(c => c.id === state.activeCat) || CATEGORIES[0];
+  const list = $("task-list");
+  list.innerHTML = "";
+
+  cat.tasks.forEach(task => {
+    const isChecked = state.checked.has(task.id);
+    const label = document.createElement("label");
+    label.className = "task-card" + (isChecked ? " checked" : "");
+    label.innerHTML = `
+      <input type="checkbox" ${isChecked ? "checked" : ""}>
+      <div class="task-icon" style="background:${task.bg}">${task.icon}</div>
+      <div class="task-info">
+        <b>${esc(task.title)}</b>
+        <span>${esc(task.desc)}</span>
+      </div>
+      ${task.popular ? `<span class="pop-badge">⭐ Populer</span>` : `<span class="chev">›</span>`}
+    `;
+    const cb = label.querySelector("input");
+    cb.addEventListener("change", () => {
+      if (cb.checked) state.checked.set(task.id, task);
+      else state.checked.delete(task.id);
+      label.classList.toggle("checked", cb.checked);
+      renderCategories();
+      updateSummary();
+    });
+    list.append(label);
+  });
+}
+
+function updateSummary() {
+  const n = state.checked.size;
+  const names = [...state.checked.values()].map(t => t.title);
+  $("tips-text").textContent = n
+    ? `${n} pekerjaan dipilih (${names.slice(0, 2).join(", ")}${n > 2 ? ", ..." : ""}).`
+    : "Pilih satu atau beberapa pekerjaan sesuai kebutuhan Anda.";
+  const ready = n > 0 || (state.files.length > 0 && $("extra").value.trim().length > 0);
+  $("generate").disabled = !ready;
+}
+
+function addFiles(fileList, target) {
+  let added = 0;
+  for (const f of fileList) {
+    const ext = extOf(f.name);
+    if (!ALLOWED.has(ext)) {
+      toast(`Format .${ext} tidak didukung`);
+      continue;
+    }
+    if (f.size > MAX_SIZE) {
+      toast(`${f.name} melebihi 10 MB`);
+      continue;
+    }
+    if (!target.some(x => x.name === f.name && x.size === f.size)) {
+      target.push(f);
+      added++;
+    }
+  }
+  return added;
+}
+
+function renderFiles() {
+  $("file-count-label").textContent = `${state.files.length} file dipilih`;
+  const box = $("filelist");
+  box.innerHTML = "";
+  if (!state.files.length) {
+    box.classList.add("hidden");
+    updateSummary();
+    return;
+  }
+  box.classList.remove("hidden");
+  state.files.forEach((f, i) => {
+    const item = document.createElement("div");
+    item.className = "file-chip";
+    item.innerHTML = `
+      <span class="file-ext">${esc(extOf(f.name).toUpperCase())}</span>
+      <div class="file-meta">
+        <b title="${esc(f.name)}">${esc(f.name)}</b>
+        <small>${fmtBytes(f.size)}</small>
+      </div>
+      <button class="file-rm" type="button" aria-label="Hapus">×</button>
+    `;
+    item.querySelector("button").onclick = () => {
+      state.files.splice(i, 1);
+      renderFiles();
+    };
+    box.append(item);
+  });
+  updateSummary();
+}
+
+$("browse").onclick = () => $("files").click();
+$("files").onchange = e => {
+  const n = addFiles(e.target.files, state.files);
+  e.target.value = "";
+  renderFiles();
+  if (n) toast(`${n} file ditambahkan`);
+};
+
+const dz = $("drop");
+["dragenter","dragover"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add("drag"); }));
+["dragleave","drop"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove("drag"); }));
+dz.addEventListener("drop", e => {
+  const n = addFiles(e.dataTransfer.files, state.files);
+  renderFiles();
+  if (n) toast(`${n} file ditambahkan`);
+});
+
+$("reset-checks").onclick = () => {
+  state.checked.clear();
+  renderCategories();
+  renderTasks();
+  updateSummary();
+  toast("Pilihan pekerjaan direset");
+};
+
+$("extra").oninput = updateSummary;
+
+$("cycle-lang").onclick = () => {
+  const sel = $("language");
+  sel.selectedIndex = (sel.selectedIndex + 1) % sel.options.length;
+  toast("Bahasa output: " + sel.value);
+};
+
+$("generate").onclick = async () => {
+  const tasks = [...state.checked.values()];
+  const extra = $("extra").value.trim();
+  const language = $("language").value;
+  const base = apiBase();
+
+  $("generate").disabled = true;
+  setStatus("loading", "⏳ <span>Sedang memproses pekerjaan dengan AI...</span>");
+
+  try {
+    let data;
+    if (!base) {
+      await new Promise(r => setTimeout(r, 650));
+      data = {
+        resultText: [
+          "HASIL PEMROSESAN — MAJU JAYA STATIONERY AI TOOLBOX",
+          "==================================================",
+          "Pekerjaan : " + (tasks.length ? tasks.map(t => t.title).join(", ") : "Instruksi Khusus"),
+          "File      : " + (state.files.length ? state.files.map(f => f.name).join(", ") : "Tidak ada file"),
+          "Bahasa    : " + language,
+          extra ? "Instruksi : " + extra : "",
+          "",
+          "Ringkasan Hasil:",
+          "1. Dokumen/data telah diproses sesuai standar administrasi Maju Jaya Stationery.",
+          "2. Bagian yang memerlukan data tambahan ditandai [LENGKAPI].",
+          "3. Isi APP_CONFIG.BACKEND_URL di kode (Cloudflare Worker) untuk pemrosesan AI multi-model & unduhan file."
+        ].filter(Boolean).join("\n"),
+        artifacts: []
+      };
+    } else {
+      const form = new FormData();
+      form.append("tasks", JSON.stringify(tasks.map(t => ({ id: t.id, title: t.title }))));
+      form.append("extra", extra);
+      form.append("language", language);
+      form.append("modelMode", APP_CONFIG.MODEL_MODE);
+      state.files.forEach(f => form.append("files", f, f.name));
+
+      const res = await fetch(base + "/api/generate", { method: "POST", body: form });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      data = await res.json();
+    }
+
+    state.outputText = data.resultText || data.output || "";
+    $("output-placeholder").classList.add("hidden");
+    $("output-text").classList.remove("hidden");
+    $("output-text").textContent = state.outputText || "Tidak ada teks output.";
+
+    const artBox = $("artifacts");
+    artBox.innerHTML = "";
+    const artifacts = Array.isArray(data.artifacts) ? data.artifacts : [];
+    if (artifacts.length) {
+      artBox.classList.remove("hidden");
+      artifacts.forEach(a => {
+        if (!a || !a.url) return;
+        const link = document.createElement("a");
+        link.className = "btn-red";
+        link.style.padding = "6px 12px";
+        link.style.fontSize = "11px";
+        link.href = a.url;
+        link.download = a.name || "hasil-maju-jaya";
+        link.textContent = `⬇ Unduh ${a.name || "File"}`;
+        artBox.append(link);
+      });
+    } else {
+      artBox.classList.add("hidden");
+    }
+
+    setStatus("ok", "✅ <span><strong>Selesai!</strong> Hasil ditampilkan di Area Output di bawah.</span>");
+    toast("Hasil berhasil dibuat");
+  } catch (err) {
+    setStatus("err", "⚠️ <span>Gagal memproses: " + esc(err.message || "Kesalahan koneksi") + "</span>");
+  } finally {
+    updateSummary();
+  }
+};
+
+$("copy-out").onclick = async () => {
+  if (!state.outputText) return toast("Belum ada hasil untuk disalin");
+  try {
+    await navigator.clipboard.writeText(state.outputText);
+    toast("Hasil disalin ke clipboard");
+  } catch {
+    toast("Gagal menyalin");
+  }
+};
+
+$("dl-txt").onclick = () => {
+  if (!state.outputText) return toast("Belum ada hasil untuk diunduh");
+  const blob = new Blob([state.outputText], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "maju-jaya-output.txt";
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+/* MODE SWITCH */
+$("tab-easy").onclick = () => {
+  $("tab-easy").classList.add("active");
+  $("tab-chat").classList.remove("active");
+  $("view-easy").classList.remove("hidden");
+  $("view-chat").classList.add("hidden");
+};
+$("tab-chat").onclick = () => {
+  $("tab-chat").classList.add("active");
+  $("tab-easy").classList.remove("active");
+  $("view-chat").classList.remove("hidden");
+  $("view-easy").classList.add("hidden");
+};
+
+/* AI CHAT */
+function renderChatChips() {
+  const box = $("chat-chips");
+  box.innerHTML = "";
+  state.chatFiles.forEach((f, i) => {
+    const c = document.createElement("span");
+    c.className = "chip";
+    c.innerHTML = `${esc(f.name)} <button type="button">×</button>`;
+    c.querySelector("button").onclick = () => {
+      state.chatFiles.splice(i, 1);
+      renderChatChips();
+    };
+    box.append(c);
+  });
+}
+
+$("chat-attach").onclick = () => $("chat-file-input").click();
+$("chat-file-input").onchange = e => {
+  const n = addFiles(e.target.files, state.chatFiles);
+  e.target.value = "";
+  renderChatChips();
+  if (n) toast(`${n} file dilampirkan`);
+};
+
+function pushBubble(role, text) {
+  const d = document.createElement("div");
+  d.className = "bubble " + role;
+  d.textContent = text;
+  $("chat-messages").append(d);
+  $("chat-messages").scrollTop = $("chat-messages").scrollHeight;
+  return d;
+}
+
+$("chat-send").onclick = async () => {
+  const text = $("chat-text").value.trim();
+  if (!text && !state.chatFiles.length) return;
+  const names = state.chatFiles.map(f => f.name);
+  pushBubble("user", text + (names.length ? `\n[File: ${names.join(", ")}]` : ""));
+  $("chat-text").value = "";
+
+  const base = apiBase();
+  if (!base) {
+    pushBubble("ai", "Pesan diterima. Atur APP_CONFIG.BACKEND_URL di kode untuk menghubungkan ke AI backend.");
+    state.chatFiles = [];
+    renderChatChips();
+    return;
+  }
+
+  const b = pushBubble("ai", "Sedang memproses...");
+  try {
+    const form = new FormData();
+    form.append("message", text);
+    form.append("modelMode", APP_CONFIG.MODEL_MODE);
+    state.chatFiles.forEach(f => form.append("files", f, f.name));
+    state.chatFiles = [];
+    renderChatChips();
+
+    const res = await fetch(base + "/api/chat", { method: "POST", body: form });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    b.textContent = data.reply || data.resultText || "Respons diterima.";
+  } catch (err) {
+    b.textContent = "Gagal menghubungi backend: " + (err.message || "Error");
+  }
+};
+
+$("chat-text").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    $("chat-send").click();
+  }
+});
+
+$("clear-chat").onclick = () => {
+  $("chat-messages").innerHTML = `<div class="bubble ai">Percakapan direset. Silakan tulis instruksi atau unggah file baru.</div>`;
+  state.chatFiles = [];
+  renderChatChips();
+};
+
+/* MODAL PERBESAR OUTPUT */
+$("expand-output").onclick = () => {
+  $("modal-out-title").textContent = "Hasil Pemrosesan AI";
+  $("modal-out-body").textContent = state.outputText || "Belum ada hasil output.";
+  $("modal-output").classList.remove("hidden");
+};
+$("close-output").onclick = () => $("modal-output").classList.add("hidden");
+$("modal-copy").onclick = () => $("copy-out").click();
+
+renderCategories();
+renderTasks();
+renderFiles();
+</script>
+</body>
+</html>
