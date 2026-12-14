@@ -500,7 +500,7 @@ button{cursor:pointer}
       <div class="panel-body">
         <div>
           <div class="field-label">⚙ Instruksi Tambahan (Opsional)</div>
-          <textarea class="extra-textarea" id="extra" placeholder="Contoh: Perbaiki kualitas gambar, buat bahasa formal kantor, maksimal 8 slide..."></textarea>
+          <textarea class="extra-textarea" id="extra" placeholder="Contoh: Ekstrak ke tabel Excel, buat bahasa formal kantor, maksimal 8 slide..."></textarea>
         </div>
 
         <div>
@@ -641,9 +641,7 @@ const state = {
   checked: new Map(),
   files: [],
   chatFiles: [],
-  outputText: "",
-  lastPptBlobUrl: "",
-  lastPptName: "Maju-Jaya-Presentasi.pptx"
+  outputText: ""
 };
 
 const $ = id => document.getElementById(id);
@@ -677,25 +675,68 @@ async function parseErrorResponse(res) {
   return raw ? `HTTP ${res.status}: ${raw.slice(0, 180)}` : `HTTP ${res.status}`;
 }
 
-function isPptIntent(tasks, extraText) {
-  const hasPptTask = tasks.some(t => t.id === "img-ppt" || String(t.id || "").startsWith("ppt-"));
-  const textMatch = /\b(ppt|pptx|powerpoint|presentasi|slide)\b/i.test(String(extraText || ""));
-  return hasPptTask || textMatch;
+function detectOutputMode(tasks, extraText) {
+  const ids = new Set(tasks.map(t => t.id));
+  const txt = String(extraText || "");
+  if (ids.has("img-ppt") || [...ids].some(id => id.startsWith("ppt-")) || /\b(ppt|pptx|powerpoint|presentasi|slide)\b/i.test(txt)) {
+    return "pptx";
+  }
+  if ([...ids].some(id => id.startsWith("xls-")) || ids.has("img-extract") || /\b(excel|csv|spreadsheet|tabel)\b/i.test(txt)) {
+    return "table";
+  }
+  return "text";
 }
 
-function buildHiddenSlideDirective(extraText) {
+function buildBackgroundDirective(mode, extraText) {
   const userNote = String(extraText || "").trim();
-  const baseRule = "Siapkan materi presentasi yang rapi dan jelas. Setiap slide diawali baris 'Slide X: Judul Slide' diikuti poin-poin ringkas di bawahnya.";
-  return userNote ? `${userNote}\n${baseRule}` : baseRule;
+  let rule = "";
+  if (mode === "pptx") {
+    rule = "Siapkan materi presentasi yang rapi dan terstruktur. Setiap slide diawali baris 'Slide X: Judul Slide' diikuti poin-poin singkat di bawahnya.";
+  } else if (mode === "table") {
+    rule = "Sajikan data terstruktur dalam format tabel markdown yang rapi serta sertakan ringkasan CSV di bagian akhir bila relevan.";
+  } else {
+    rule = "Sajikan hasil akhir yang jelas, rapi, dan siap dipakai untuk kebutuhan administrasi kantor.";
+  }
+  return userNote ? `${userNote}\n${rule}` : rule;
+}
+
+function cleanLine(s) {
+  return String(s || "")
+    .replace(/\*\*/g, "")
+    .replace(/^#+\s*/, "")
+    .replace(/^[\-\*•\d+.)]+\s*/, "")
+    .trim();
 }
 
 function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("Gagal membaca file gambar"));
+    reader.onerror = () => reject(new Error("Gagal membaca file"));
     reader.readAsDataURL(file);
   });
+}
+
+function createCsvArtifact(text) {
+  const lines = String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const pipeLines = lines.filter(l => l.includes("|") && !/^\|?[\s:\-|]+\|?$/.test(l));
+  let csvContent = "";
+
+  if (pipeLines.length >= 2) {
+    csvContent = pipeLines.map(row => {
+      const cols = row.replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => `"${c.trim().replace(/"/g, '""')}"`);
+      return cols.join(",");
+    }).join("\n");
+  } else {
+    const rows = lines.slice(0, 40).map((l, idx) => `"${idx + 1}","${cleanLine(l).replace(/"/g, '""')}"`);
+    csvContent = `"No","Keterangan"\n` + rows.join("\n");
+  }
+
+  const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
+  return {
+    name: `Maju-Jaya-Data-${Date.now()}.csv`,
+    url: URL.createObjectURL(blob)
+  };
 }
 
 function parseSlidesFromText(text, fallbackTitle) {
@@ -707,36 +748,28 @@ function parseSlidesFromText(text, fallbackTitle) {
     const slideMatch = line.match(/^(?:#+\s*)?(?:slide|bagian)\s*\d*\s*[:\-–]\s*(.+)$/i) || line.match(/^#{1,3}\s+(.+)$/);
     if (slideMatch) {
       if (current) slides.push(current);
-      current = { title: slideMatch[1].trim(), bullets: [] };
+      current = { title: cleanLine(slideMatch[1]) || "Ringkasan Materi", bullets: [] };
       continue;
     }
-
     if (!current) {
       current = { title: fallbackTitle || "Ringkasan Materi", bullets: [] };
     }
-
-    const cleanBullet = line.replace(/^[\-\*•\d+.)]+\s*/, "").trim();
-    if (cleanBullet) current.bullets.push(cleanBullet);
+    const cleanBullet = cleanLine(line);
+    if (cleanBullet) current.bullets.push(cleanBullet.slice(0, 220));
   }
 
-  if (current && (current.title || current.bullets.length)) {
-    slides.push(current);
-  }
-
+  if (current && (current.title || current.bullets.length)) slides.push(current);
   if (!slides.length) {
     slides.push({
       title: fallbackTitle || "Presentasi Maju Jaya Stationery",
-      bullets: [String(text || "Hasil analisis gambar siap digunakan.").slice(0, 500)]
+      bullets: [cleanLine(text).slice(0, 350) || "Hasil pemrosesan siap digunakan."]
     });
   }
-
   return slides.slice(0, 10);
 }
 
 async function createPptxFile({ text, files, title }) {
-  if (!window.PptxGenJS) {
-    throw new Error("Library PptxGenJS belum termuat.");
-  }
+  if (!window.PptxGenJS) throw new Error("Library PptxGenJS belum termuat.");
 
   const pptx = new window.PptxGenJS();
   pptx.layout = "LAYOUT_WIDE";
@@ -757,55 +790,60 @@ async function createPptxFile({ text, files, title }) {
 
   slidesData.forEach((s, idx) => {
     const slide = pptx.addSlide();
-    slide.background = { color: "FFFDF7" };
+    const isCover = idx === 0;
+    const isAlt = idx % 2 === 1;
 
-    slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.333, h: 0.9, fill: { color: "C81D25" } });
-    slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0.9, w: 13.333, h: 0.08, fill: { color: "FACC15" } });
+    if (isCover) {
+      slide.background = { color: "1E293B" };
+      slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 0.22, h: 7.5, fill: { color: "C81D25" } });
+      slide.addShape(pptx.ShapeType.rect, { x: 0.22, y: 0, w: 0.1, h: 7.5, fill: { color: "FACC15" } });
+      slide.addText("MAJU JAYA STATIONERY", { x: 0.7, y: 0.85, w: 7.2, h: 0.35, fontSize: 12, bold: true, color: "FACC15", fontFace: "Calibri" });
+      slide.addText(s.title, { x: 0.7, y: 1.35, w: 7.1, h: 1.65, fontSize: 28, bold: true, color: "FFFFFF", fontFace: "Calibri" });
 
-    slide.addText(`Slide ${idx + 1} · ${s.title}`, {
-      x: 0.55, y: 0.16, w: 12.2, h: 0.58,
-      fontSize: 20, bold: true, color: "FFFFFF", fontFace: "Calibri"
-    });
+      const coverBullets = (s.bullets.length ? s.bullets : ["Ringkasan visual & poin utama presentasi."])
+        .slice(0, 5)
+        .map(b => ({ text: b, options: { bullet: true, breakLine: true } }));
 
-    const imgItem = imageDataUrls[idx] || (idx === 0 ? imageDataUrls[0] : null);
-    const hasImg = Boolean(imgItem);
-    const bulletLines = (s.bullets.length ? s.bullets : ["Detail informasi dari gambar lampiran."])
-      .slice(0, 7)
-      .map(b => ({ text: b, options: { bullet: true, breakLine: true } }));
+      slide.addText(coverBullets, { x: 0.7, y: 3.2, w: 7.1, h: 3.1, fontSize: 14, color: "E2E8F0", lineSpacingMultiple: 1.25, fontFace: "Calibri" });
 
-    slide.addText(bulletLines, {
-      x: 0.6,
-      y: 1.25,
-      w: hasImg ? 7.2 : 12.1,
-      h: 5.5,
-      fontSize: 15,
-      color: "1E293B",
-      lineSpacingMultiple: 1.25,
-      fontFace: "Calibri",
-      valign: "top"
-    });
-
-    if (hasImg) {
-      slide.addImage({
-        data: imgItem.dataUrl,
-        x: 8.05,
-        y: 1.25,
-        w: 4.7,
-        h: 4.7,
-        sizing: { type: "contain", w: 4.7, h: 4.7 }
-      });
+      if (imageDataUrls[0]) {
+        slide.addShape(pptx.ShapeType.roundRect, { x: 8.1, y: 1.15, w: 4.75, h: 5.1, fill: { color: "283548" }, line: { color: "FACC15", width: 1.5 } });
+        slide.addImage({ data: imageDataUrls[0].dataUrl, x: 8.3, y: 1.35, w: 4.35, h: 4.7, sizing: { type: "contain", w: 4.35, h: 4.7 } });
+      }
+      return;
     }
 
-    slide.addText("Maju Jaya Stationery — AI Office Toolbox", {
-      x: 0.55, y: 7.02, w: 12.2, h: 0.28,
-      fontSize: 10, color: "64748B", fontFace: "Calibri"
-    });
+    slide.background = { color: "FFFDF7" };
+    slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.333, h: 0.85, fill: { color: "C81D25" } });
+    slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0.85, w: 13.333, h: 0.08, fill: { color: "FACC15" } });
+    slide.addText(`0${idx + 1}  |  ${s.title}`, { x: 0.55, y: 0.16, w: 12.2, h: 0.55, fontSize: 19, bold: true, color: "FFFFFF", fontFace: "Calibri" });
+
+    const imgItem = imageDataUrls[idx] || imageDataUrls[0] || null;
+    const hasImg = Boolean(imgItem);
+    const bulletLines = (s.bullets.length ? s.bullets : ["Poin utama dari materi sumber."])
+      .slice(0, 6)
+      .map(b => ({ text: b, options: { bullet: true, breakLine: true } }));
+
+    if (isAlt && hasImg) {
+      slide.addShape(pptx.ShapeType.roundRect, { x: 0.55, y: 1.2, w: 4.65, h: 5.2, fill: { color: "FFFBEB" }, line: { color: "FDE047", width: 1 } });
+      slide.addImage({ data: imgItem.dataUrl, x: 0.75, y: 1.4, w: 4.25, h: 4.8, sizing: { type: "contain", w: 4.25, h: 4.8 } });
+      slide.addText(bulletLines, { x: 5.5, y: 1.25, w: 7.25, h: 5.2, fontSize: 15, color: "1E293B", lineSpacingMultiple: 1.28, fontFace: "Calibri", valign: "top" });
+    } else {
+      slide.addShape(pptx.ShapeType.roundRect, { x: 0.55, y: 1.2, w: hasImg ? 7.35 : 12.2, h: 5.2, fill: { color: "FFFFFF" }, line: { color: "F1E8D8", width: 1 } });
+      slide.addText(bulletLines, { x: 0.8, y: 1.4, w: hasImg ? 6.85 : 11.7, h: 4.8, fontSize: 15, color: "1E293B", lineSpacingMultiple: 1.28, fontFace: "Calibri", valign: "top" });
+      if (hasImg) {
+        slide.addImage({ data: imgItem.dataUrl, x: 8.15, y: 1.25, w: 4.6, h: 5.1, sizing: { type: "contain", w: 4.6, h: 5.1 } });
+      }
+    }
+
+    slide.addText("Maju Jaya Stationery — AI Office Toolbox", { x: 0.55, y: 6.98, w: 12.2, h: 0.28, fontSize: 10, color: "64748B", fontFace: "Calibri" });
   });
 
   const blob = await pptx.write({ outputType: "blob" });
-  const fileName = `Maju-Jaya-Presentasi-${Date.now()}.pptx`;
-  const url = URL.createObjectURL(blob);
-  return { url, name: fileName };
+  return {
+    name: `Maju-Jaya-Presentasi-${Date.now()}.pptx`,
+    url: URL.createObjectURL(blob)
+  };
 }
 
 function renderCategories() {
@@ -958,18 +996,18 @@ $("generate").onclick = async () => {
   const extra = $("extra").value.trim();
   const language = $("language").value;
   const base = apiBase();
-  const wantPpt = isPptIntent(tasks, extra);
-  const payloadExtra = wantPpt ? buildHiddenSlideDirective(extra) : extra;
+  const mode = detectOutputMode(tasks, extra);
+  const payloadExtra = buildBackgroundDirective(mode, extra);
 
   $("generate").disabled = true;
-  setStatus("loading", "⏳ <span>" + (wantPpt ? "Sedang menyiapkan presentasi PPTX..." : "Sedang memproses pekerjaan...") + "</span>");
+  setStatus("loading", "⏳ <span>Sedang memproses permintaan di latar belakang...</span>");
 
   try {
     let data;
     if (!base) {
       await new Promise(r => setTimeout(r, 650));
       data = {
-        resultText: "Slide 1: Ringkasan Materi\n- Hasil pemrosesan Maju Jaya Stationery.\nSlide 2: Poin Utama\n- Detail siap digunakan.",
+        resultText: "Hasil pemrosesan awal Maju Jaya Stationery siap digunakan.",
         artifacts: []
       };
     } else {
@@ -993,22 +1031,19 @@ $("generate").onclick = async () => {
     artBox.innerHTML = "";
     const artifacts = Array.isArray(data.artifacts) ? [...data.artifacts] : [];
 
-    let pptFile = null;
-    if (wantPpt && rawText) {
-      pptFile = await createPptxFile({
+    if (mode === "pptx" && rawText) {
+      const pptFile = await createPptxFile({
         text: rawText,
         files: state.files,
-        title: tasks[0]?.title || "Presentasi Gambar"
+        title: tasks[0]?.title || "Presentasi Maju Jaya"
       });
-      state.lastPptBlobUrl = pptFile.url;
-      state.lastPptName = pptFile.name;
-      artifacts.unshift({ name: pptFile.name, url: pptFile.url, isPptx: true });
+      artifacts.unshift({ name: pptFile.name, url: pptFile.url });
+    } else if (mode === "table" && rawText) {
+      const csvFile = createCsvArtifact(rawText);
+      artifacts.unshift({ name: csvFile.name, url: csvFile.url });
     }
 
-    state.outputText = wantPpt && pptFile
-      ? `File presentasi siap diunduh:\n${pptFile.name}\n\n${rawText}`
-      : rawText;
-
+    state.outputText = rawText;
     $("output-placeholder").classList.add("hidden");
     $("output-text").classList.remove("hidden");
     $("output-text").textContent = state.outputText || "Tidak ada teks output.";
@@ -1022,16 +1057,16 @@ $("generate").onclick = async () => {
         link.style.padding = "6px 12px";
         link.style.fontSize = "11px";
         link.href = a.url;
-        link.download = a.name || "hasil-maju-jaya.pptx";
-        link.textContent = `⬇ Unduh ${a.name || "PPTX"}`;
+        link.download = a.name || "hasil-maju-jaya";
+        link.textContent = `⬇ Unduh ${a.name || "File"}`;
         artBox.append(link);
       });
     } else {
       artBox.classList.add("hidden");
     }
 
-    setStatus("ok", "✅ <span><strong>Selesai!</strong> " + (wantPpt ? "File .pptx sudah siap diunduh." : "Hasil ditampilkan di Area Output.") + "</span>");
-    toast(wantPpt ? "Presentasi .pptx siap diunduh" : "Hasil berhasil dibuat");
+    setStatus("ok", "✅ <span><strong>Selesai!</strong> Hasil sudah masuk ke Area Output.</span>");
+    toast("Hasil berhasil dibuat");
   } catch (err) {
     setStatus("err", "⚠️ <span>Gagal memproses: " + esc(err.message || "Kesalahan koneksi") + "</span>");
   } finally {
@@ -1098,18 +1133,18 @@ $("chat-file-input").onchange = e => {
   if (n) toast(`${n} file dilampirkan`);
 };
 
-function pushBubble(role, text, pptArtifact = null) {
+function pushBubble(role, text, artifact = null) {
   const d = document.createElement("div");
   d.className = "bubble " + role;
   d.append(document.createTextNode(text));
 
-  if (pptArtifact && pptArtifact.url) {
+  if (artifact && artifact.url) {
     const br = document.createElement("div");
     const link = document.createElement("a");
     link.className = "chat-dl-btn";
-    link.href = pptArtifact.url;
-    link.download = pptArtifact.name;
-    link.textContent = `⬇ Unduh ${pptArtifact.name}`;
+    link.href = artifact.url;
+    link.download = artifact.name;
+    link.textContent = `⬇ Unduh ${artifact.name}`;
     br.append(link);
     d.append(br);
   }
@@ -1124,8 +1159,8 @@ $("chat-send").onclick = async () => {
   if (!text && !state.chatFiles.length) return;
   const attachedCopy = [...state.chatFiles];
   const names = attachedCopy.map(f => f.name);
-  const wantPpt = isPptIntent([], text);
-  const outgoingMessage = wantPpt ? buildHiddenSlideDirective(text) : text;
+  const mode = detectOutputMode([], text);
+  const outgoingMessage = buildBackgroundDirective(mode, text);
 
   pushBubble("user", text + (names.length ? `\n[File: ${names.join(", ")}]` : ""));
   $("chat-text").value = "";
@@ -1138,7 +1173,7 @@ $("chat-send").onclick = async () => {
     return;
   }
 
-  const b = pushBubble("ai", wantPpt ? "Sedang menyiapkan presentasi PPTX..." : "Sedang memproses...");
+  const b = pushBubble("ai", "Sedang memproses...");
   try {
     const form = new FormData();
     form.append("message", outgoingMessage);
@@ -1155,26 +1190,24 @@ $("chat-send").onclick = async () => {
     const data = await res.json();
     const replyText = data.reply || data.resultText || "Respons diterima.";
 
-    let pptArt = null;
-    if (wantPpt) {
+    let art = null;
+    if (mode === "pptx") {
       try {
-        pptArt = await createPptxFile({
-          text: replyText,
-          files: attachedCopy,
-          title: "Presentasi AI Chat"
-        });
+        art = await createPptxFile({ text: replyText, files: attachedCopy, title: "Presentasi AI Chat" });
       } catch {}
+    } else if (mode === "table") {
+      art = createCsvArtifact(replyText);
     }
 
     b.textContent = "";
-    b.append(document.createTextNode(pptArt ? `File presentasi siap diunduh: ${pptArt.name}` : replyText));
-    if (pptArt && pptArt.url) {
+    b.append(document.createTextNode(replyText));
+    if (art && art.url) {
       const br = document.createElement("div");
       const link = document.createElement("a");
       link.className = "chat-dl-btn";
-      link.href = pptArt.url;
-      link.download = pptArt.name;
-      link.textContent = `⬇ Unduh ${pptArt.name}`;
+      link.href = art.url;
+      link.download = art.name;
+      link.textContent = `⬇ Unduh ${art.name}`;
       br.append(link);
       b.append(br);
     }
