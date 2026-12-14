@@ -844,9 +844,11 @@ $("generate").onclick = async () => {
       state.files.forEach(f => form.append("files", f, f.name));
 
       const res = await fetch(base + "/api/generate", { method: "POST", body: form });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      data = await res.json();
-    }
+if (!res.ok) {
+  const errData = await res.json().catch(() => null);
+  throw new Error(errData?.error || `HTTP ${res.status}`);
+}
+data = await res.json();
 
     state.outputText = data.resultText || data.output || "";
     $("output-placeholder").classList.add("hidden");
