@@ -675,37 +675,165 @@ async function parseErrorResponse(res) {
   return raw ? `HTTP ${res.status}: ${raw.slice(0, 180)}` : `HTTP ${res.status}`;
 }
 
-function detectOutputMode(tasks, extraText) {
-  const ids = new Set(tasks.map(t => t.id));
-  const txt = String(extraText || "");
-  if (ids.has("img-ppt") || [...ids].some(id => id.startsWith("ppt-")) || /\b(ppt|pptx|powerpoint|presentasi|slide)\b/i.test(txt)) {
-    return "pptx";
-  }
-  if ([...ids].some(id => id.startsWith("xls-")) || ids.has("img-extract") || /\b(excel|csv|spreadsheet|tabel)\b/i.test(txt)) {
-    return "table";
-  }
-  return "text";
+/* ===== PEMBUAT FILE: AI merancang isi (JSON), browser merakit file asli ===== */
+const FORMAT_BY_TASK = {
+  "img-ppt":"pptx","ppt-doc":"pptx","ppt-data":"pptx","ppt-fix":"pptx",
+  "xls-analyze":"xlsx","xls-clean":"xlsx","xls-extract":"xlsx","img-extract":"xlsx",
+  "xls-report":"docx","img-analyze":"docx",
+  "doc-sum":"docx","doc-extract":"docx","doc-format":"docx","doc-trans":"docx","doc-new":"docx",
+  "adm-letter":"docx","adm-report":"docx","adm-minutes":"docx","adm-sop":"docx","adm-summary":"docx",
+  "img-edit":"text"
+};
+
+function formatsFromText(t) {
+  const out = [];
+  if (/\b(ppt|pptx|powerpoint|presentasi|slide)\b/i.test(t)) out.push("pptx");
+  if (/\b(excel|xlsx|csv|spreadsheet|tabel)\b/i.test(t)) out.push("xlsx");
+  if (/\b(word|docx|surat|laporan|notulen|sop|dokumen)\b/i.test(t)) out.push("docx");
+  return out;
 }
 
-function buildBackgroundDirective(mode, extraText) {
-  const userNote = String(extraText || "").trim();
-  let rule = "";
-  if (mode === "pptx") {
-    rule = "Siapkan materi presentasi yang rapi dan terstruktur. Setiap slide diawali baris 'Slide X: Judul Slide' diikuti poin-poin singkat di bawahnya.";
-  } else if (mode === "table") {
-    rule = "Sajikan data terstruktur dalam format tabel markdown yang rapi serta sertakan ringkasan CSV di bagian akhir bila relevan.";
-  } else {
-    rule = "Sajikan hasil akhir yang jelas, rapi, dan siap dipakai untuk kebutuhan administrasi kantor.";
+/* Satu entri per file yang harus dibuat, beserta pekerjaan yang masuk ke file itu */
+function planOutputs(tasks, extraText) {
+  const plan = new Map();
+  tasks.forEach(t => {
+    const f = FORMAT_BY_TASK[t.id] || "docx";
+    if (!plan.has(f)) plan.set(f, []);
+    plan.get(f).push(t);
+  });
+  if (!plan.size) {
+    const found = formatsFromText(String(extraText || ""));
+    plan.set(found[0] || "docx", []);
   }
-  return userNote ? `${userNote}\n${rule}` : rule;
+  return [...plan].map(([format, list]) => ({ format, tasks: list }));
 }
+
+const SCHEMAS = {
+  pptx: `{"title":"","subtitle":"","slides":[
+ {"layout":"bullets","title":"","points":["",""]},
+ {"layout":"two_column","title":"","left":{"heading":"","points":[""]},"right":{"heading":"","points":[""]}},
+ {"layout":"stats","title":"","stats":[{"value":"","label":""}]},
+ {"layout":"chart","title":"","chartType":"bar|line|pie","labels":[""],"series":[{"name":"","values":[0]}],"note":""},
+ {"layout":"table","title":"","headers":[""],"rows":[[""]]},
+ {"layout":"timeline","title":"","steps":[{"label":"","text":""}]},
+ {"layout":"closing","title":"","points":[""]}]}
+Aturan: 6-10 slide (ikuti jumlah dari user bila disebut), pilih layout yang paling cocok dengan isi dan variasikan, maksimal 6 poin per slide, tiap poin maksimal 18 kata. Pakai chart/stats hanya bila ada angka nyata.`,
+  xlsx: `{"title":"","sheets":[{"name":"","headers":[""],"rows":[["teks",0,"=B2*C2"]],"total":["TOTAL",null,"=SUM(C2:C9)"]}]}
+Aturan: angka ditulis sebagai number tanpa "Rp" dan tanpa pemisah ribuan. Rumus ditulis sebagai string berawalan "=" memakai nama fungsi bahasa Inggris dan koma; baris 1 adalah header, data mulai baris 2. Buat sheet ringkasan terpisah bila berguna. Sertakan SEMUA baris data sumber.`,
+  docx: `{"title":"","blocks":[
+ {"type":"heading","text":""},
+ {"type":"paragraph","text":"","align":"left|center|right|justify"},
+ {"type":"bullets","items":[""]},
+ {"type":"numbered","items":[""]},
+ {"type":"table","headers":[""],"rows":[[""]]}]}
+Aturan: tulis dokumen lengkap siap pakai sesuai bentuknya (surat, laporan, notulen, SOP, dan sebagainya), tanpa tanda markdown.`
+};
+
+function buildBackgroundDirective(format, extraText) {
+  const note = String(extraText || "").trim();
+  if (format === "text") return note || "Sajikan jawaban yang jelas, rapi, dan siap dipakai.";
+  return `${note ? "Instruksi user: " + note + "\n\n" : ""}PENTING - format jawaban: balas HANYA satu objek JSON valid, tanpa penjelasan dan tanpa blok kode. Gunakan data dari file dan instruksi; jangan mengarang angka. Bentuk JSON:\n${SCHEMAS[format]}`;
+}
+
+/* ===== Membaca jawaban AI ===== */
+const arr = v => Array.isArray(v) ? v : [];
+const str = v => v == null ? "" : String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/g, "").replace(/\*\*/g, "");
 
 function cleanLine(s) {
-  return String(s || "")
-    .replace(/\*\*/g, "")
-    .replace(/^#+\s*/, "")
-    .replace(/^[\-\*•\d+.)]+\s*/, "")
+  return str(s).trim()
+    .replace(/^#{1,6}\s+/, "")
+    .replace(/^(?:[-*•]|\d{1,2}[.)])\s+/, "")
     .trim();
+}
+
+function extractJson(text) {
+  const t = String(text || "");
+  const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a < 0 || b <= a) return null;
+  const body = t.slice(a, b + 1);
+  for (const candidate of [body, body.replace(/,\s*([}\]])/g, "$1")]) {
+    try { return JSON.parse(candidate); } catch {}
+  }
+  return null;
+}
+
+function validSpec(format, s) {
+  if (!s) return false;
+  if (format === "pptx") return arr(s.slides).length > 0;
+  if (format === "xlsx") return arr(s.sheets).some(x => x && (arr(x.rows).length || arr(x.headers).length));
+  return arr(s.blocks).length > 0;
+}
+
+/* Cadangan bila AI membalas teks biasa: tetap jadi file */
+function textToBlocks(text) {
+  const blocks = [];
+  let table = null, list = null;
+  for (const raw of String(text || "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith("|")) {
+      list = null;
+      if (/^[|\s:\-]+$/.test(line)) continue;
+      const cells = line.replace(/^\||\|$/g, "").split("|").map(c => str(c).trim());
+      if (!table) { table = { type: "table", headers: cells, rows: [] }; blocks.push(table); }
+      else table.rows.push(cells);
+      continue;
+    }
+    table = null;
+    if (!line || /^(-{3,}|```.*)$/.test(line)) { list = null; continue; }
+    if (/^#{1,6}\s/.test(line) || /^slide\s*\d+\s*[:\-–]/i.test(line)) {
+      list = null;
+      blocks.push({ type: "heading", text: cleanLine(line).replace(/^slide\s*\d+\s*[:\-–]\s*/i, "") });
+    } else if (/^(?:[-*•]|\d{1,2}[.)])\s/.test(line)) {
+      const type = /^\d/.test(line) ? "numbered" : "bullets";
+      if (!list || list.type !== type) { list = { type, items: [] }; blocks.push(list); }
+      list.items.push(cleanLine(line));
+    } else {
+      list = null;
+      blocks.push({ type: "paragraph", text: str(line) });
+    }
+  }
+  return blocks;
+}
+
+function specFromText(format, text, title) {
+  const blocks = textToBlocks(text);
+  if (format === "docx") return { title, blocks };
+  if (format === "xlsx") {
+    const tables = blocks.filter(b => b.type === "table");
+    return { title, sheets: tables.length
+      ? tables.map((t, i) => ({ name: "Data " + (i + 1), headers: t.headers, rows: t.rows }))
+      : [{ name: "Hasil", headers: ["Keterangan"], rows: String(text).split(/\r?\n/).map(cleanLine).filter(Boolean).map(l => [l]) }] };
+  }
+  const slides = [];
+  let cur = null;
+  blocks.forEach(b => {
+    if (b.type === "heading") { cur = { layout: "bullets", title: b.text, points: [] }; slides.push(cur); return; }
+    if (b.type === "table") { slides.push({ layout: "table", title: cur ? cur.title : title, headers: b.headers, rows: b.rows }); return; }
+    if (!cur) { cur = { layout: "bullets", title, points: [] }; slides.push(cur); }
+    cur.points.push(...(b.items || [b.text]));
+  });
+  const out = [];
+  slides.forEach(s => {
+    if (s.layout !== "bullets") return out.push(s);
+    for (let i = 0; i < s.points.length; i += 6) out.push({ ...s, points: s.points.slice(i, i + 6) });
+  });
+  return { title, slides: out.length ? out : [{ layout: "bullets", title, points: [cleanLine(text).slice(0, 300)] }] };
+}
+
+/* Ringkasan yang tampil di Area Output */
+function describeSpec(format, s) {
+  if (format === "pptx") return `📽️ PRESENTASI: ${str(s.title)}\n` + arr(s.slides).map((x, i) => `${i + 2}. ${str(x.title)}`).join("\n");
+  if (format === "xlsx") return `📊 EXCEL: ${str(s.title)}\n` + arr(s.sheets).map(x => `• Sheet "${str(x.name)}": ${arr(x.rows).length} baris`).join("\n");
+  return `📄 DOKUMEN: ${str(s.title)}\n\n` + arr(s.blocks).map(b => {
+    if (b.type === "table") return [b.headers, ...arr(b.rows)].map(r => arr(r).map(str).join(" | ")).join("\n");
+    if (b.items) return arr(b.items).map((t, i) => (b.type === "numbered" ? `${i + 1}. ` : "• ") + str(t)).join("\n");
+    return str(b.text);
+  }).join("\n\n");
+}
+
+function fileName(title, ext) {
+  const slug = str(title).replace(/[^\p{L}\p{N} _-]/gu, "").trim().replace(/\s+/g, "-").slice(0, 50);
+  return `${slug || "Maju-Jaya"}.${ext}`;
 }
 
 function fileToDataUrl(file) {
@@ -717,133 +845,221 @@ function fileToDataUrl(file) {
   });
 }
 
-function createCsvArtifact(text) {
-  const lines = String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  const pipeLines = lines.filter(l => l.includes("|") && !/^\|?[\s:\-|]+\|?$/.test(l));
-  let csvContent = "";
-
-  if (pipeLines.length >= 2) {
-    csvContent = pipeLines.map(row => {
-      const cols = row.replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => `"${c.trim().replace(/"/g, '""')}"`);
-      return cols.join(",");
-    }).join("\n");
-  } else {
-    const rows = lines.slice(0, 40).map((l, idx) => `"${idx + 1}","${cleanLine(l).replace(/"/g, '""')}"`);
-    csvContent = `"No","Keterangan"\n` + rows.join("\n");
-  }
-
-  const blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
-  return {
-    name: `Maju-Jaya-Data-${Date.now()}.csv`,
-    url: URL.createObjectURL(blob)
-  };
-}
-
-function parseSlidesFromText(text, fallbackTitle) {
-  const lines = String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  const slides = [];
-  let current = null;
-
-  for (const line of lines) {
-    const slideMatch = line.match(/^(?:#+\s*)?(?:slide|bagian)\s*\d*\s*[:\-–]\s*(.+)$/i) || line.match(/^#{1,3}\s+(.+)$/);
-    if (slideMatch) {
-      if (current) slides.push(current);
-      current = { title: cleanLine(slideMatch[1]) || "Ringkasan Materi", bullets: [] };
-      continue;
-    }
-    if (!current) {
-      current = { title: fallbackTitle || "Ringkasan Materi", bullets: [] };
-    }
-    const cleanBullet = cleanLine(line);
-    if (cleanBullet) current.bullets.push(cleanBullet.slice(0, 220));
-  }
-
-  if (current && (current.title || current.bullets.length)) slides.push(current);
-  if (!slides.length) {
-    slides.push({
-      title: fallbackTitle || "Presentasi Maju Jaya Stationery",
-      bullets: [cleanLine(text).slice(0, 350) || "Hasil pemrosesan siap digunakan."]
-    });
-  }
-  return slides.slice(0, 10);
-}
-
-async function createPptxFile({ text, files, title }) {
+/* ===== PPTX ===== */
+async function buildPptx(spec, files) {
   if (!window.PptxGenJS) throw new Error("Library PptxGenJS belum termuat.");
-
   const pptx = new window.PptxGenJS();
   pptx.layout = "LAYOUT_WIDE";
   pptx.author = "Maju Jaya Stationery";
-  pptx.company = "Maju Jaya Stationery";
-  pptx.title = title || "Presentasi Maju Jaya Stationery";
+  pptx.title = str(spec.title);
 
-  const imageFiles = (files || []).filter(f => String(f.type || "").startsWith("image/"));
-  const imageDataUrls = [];
-  for (const img of imageFiles.slice(0, 6)) {
-    try {
-      const dataUrl = await fileToDataUrl(img);
-      if (dataUrl.startsWith("data:image/")) imageDataUrls.push({ name: img.name, dataUrl });
-    } catch {}
+  const RED = "C81D25", YEL = "FACC15", INK = "1E293B", MUTED = "64748B", BG = "FFFDF7", FONT = "Calibri";
+  const images = [];
+  for (const f of (files || []).filter(f => String(f.type).startsWith("image/") && !/webp/.test(f.type)).slice(0, 6)) {
+    const data = await fileToDataUrl(f);
+    const size = await new Promise(r => { const i = new Image(); i.onload = () => r([i.width, i.height]); i.onerror = () => r(null); i.src = data; });
+    if (size) images.push({ data, w: size[0], h: size[1] });
   }
+  const place = (slide, img, x, y, w, h) => {
+    const k = Math.min(w / img.w, h / img.h), iw = img.w * k, ih = img.h * k;
+    slide.addImage({ data: img.data, x: x + (w - iw) / 2, y: y + (h - ih) / 2, w: iw, h: ih });
+  };
+  const bullets = list => arr(list).map((t, i, a) => ({ text: str(t), options: { bullet: { indent: 18 }, breakLine: i < a.length - 1, paraSpaceAfter: 10 } }));
+  const card = (s, x, y, w, h, fill) => s.addShape(pptx.ShapeType.roundRect, { x, y, w, h, rectRadius: 0.08, fill: { color: fill || "FFFFFF" }, line: { color: "F1E8D8", width: 1 } });
+  const body = (s, list, x, y, w, h, size) => { if (arr(list).length) s.addText(bullets(list), { x, y, w, h, fontSize: size || 18, color: INK, fontFace: FONT, valign: "top", fit: "shrink" }); };
+  let pageNo = 1;
+  const page = title => {
+    const s = pptx.addSlide();
+    pageNo++;
+    s.background = { color: BG };
+    s.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 0.18, h: 7.5, fill: { color: RED } });
+    s.addText(str(title), { x: 0.6, y: 0.35, w: 12.1, h: 0.75, fontSize: 28, bold: true, color: INK, fontFace: FONT, fit: "shrink" });
+    s.addShape(pptx.ShapeType.rect, { x: 0.65, y: 1.15, w: 1.1, h: 0.07, fill: { color: YEL } });
+    s.addText("Maju Jaya Stationery", { x: 0.6, y: 6.95, w: 6, h: 0.3, fontSize: 10, color: MUTED, fontFace: FONT });
+    s.addText(String(pageNo), { x: 11.9, y: 6.95, w: 0.85, h: 0.3, fontSize: 10, color: MUTED, align: "right", fontFace: FONT });
+    return s;
+  };
 
-  const slidesData = parseSlidesFromText(text, title);
+  const cover = pptx.addSlide();
+  const coverW = images[0] ? 6.9 : 11.6;
+  cover.background = { color: INK };
+  cover.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 0.22, h: 7.5, fill: { color: RED } });
+  cover.addShape(pptx.ShapeType.rect, { x: 0.22, y: 0, w: 0.1, h: 7.5, fill: { color: YEL } });
+  cover.addText("MAJU JAYA STATIONERY", { x: 0.9, y: 1.2, w: coverW, h: 0.35, fontSize: 13, bold: true, color: YEL, fontFace: FONT });
+  cover.addText(str(spec.title), { x: 0.9, y: 1.8, w: coverW, h: 2.4, fontSize: 40, bold: true, color: "FFFFFF", fontFace: FONT, valign: "bottom", fit: "shrink" });
+  cover.addText(str(spec.subtitle), { x: 0.9, y: 4.5, w: coverW, h: 1, fontSize: 18, color: "CBD5E1", fontFace: FONT, valign: "top" });
+  if (images[0]) place(cover, images[0], 8.2, 1.2, 4.6, 5.1);
 
-  slidesData.forEach((s, idx) => {
-    const slide = pptx.addSlide();
-    const isCover = idx === 0;
-    const isAlt = idx % 2 === 1;
-
-    if (isCover) {
-      slide.background = { color: "1E293B" };
-      slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 0.22, h: 7.5, fill: { color: "C81D25" } });
-      slide.addShape(pptx.ShapeType.rect, { x: 0.22, y: 0, w: 0.1, h: 7.5, fill: { color: "FACC15" } });
-      slide.addText("MAJU JAYA STATIONERY", { x: 0.7, y: 0.85, w: 7.2, h: 0.35, fontSize: 12, bold: true, color: "FACC15", fontFace: "Calibri" });
-      slide.addText(s.title, { x: 0.7, y: 1.35, w: 7.1, h: 1.65, fontSize: 28, bold: true, color: "FFFFFF", fontFace: "Calibri" });
-
-      const coverBullets = (s.bullets.length ? s.bullets : ["Ringkasan visual & poin utama presentasi."])
-        .slice(0, 5)
-        .map(b => ({ text: b, options: { bullet: true, breakLine: true } }));
-
-      slide.addText(coverBullets, { x: 0.7, y: 3.2, w: 7.1, h: 3.1, fontSize: 14, color: "E2E8F0", lineSpacingMultiple: 1.25, fontFace: "Calibri" });
-
-      if (imageDataUrls[0]) {
-        slide.addShape(pptx.ShapeType.roundRect, { x: 8.1, y: 1.15, w: 4.75, h: 5.1, fill: { color: "283548" }, line: { color: "FACC15", width: 1.5 } });
-        slide.addImage({ data: imageDataUrls[0].dataUrl, x: 8.3, y: 1.35, w: 4.35, h: 4.7, sizing: { type: "contain", w: 4.35, h: 4.7 } });
+  arr(spec.slides).forEach((d, idx) => {
+    if (!d) return;
+    const layout = d.layout;
+    if (layout === "table" && arr(d.rows).length) {
+      for (let i = 0; i < d.rows.length; i += 9) {
+        const s = page(i ? `${str(d.title)} (lanjutan)` : d.title);
+        const head = arr(d.headers).map(h => ({ text: str(h), options: { bold: true, color: "FFFFFF", fill: { color: RED } } }));
+        const rows = d.rows.slice(i, i + 9).map((r, n) => arr(r).map(c => ({ text: str(c), options: { fill: { color: n % 2 ? "FFFBEB" : "FFFFFF" } } })));
+        s.addTable(head.length ? [head, ...rows] : rows, { x: 0.65, y: 1.55, w: 12.05, fontSize: 13, color: INK, fontFace: FONT, rowH: 0.42, border: { pt: 0.75, color: "E7DCC4" } });
       }
       return;
     }
-
-    slide.background = { color: "FFFDF7" };
-    slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 13.333, h: 0.85, fill: { color: "C81D25" } });
-    slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0.85, w: 13.333, h: 0.08, fill: { color: "FACC15" } });
-    slide.addText(`0${idx + 1}  |  ${s.title}`, { x: 0.55, y: 0.16, w: 12.2, h: 0.55, fontSize: 19, bold: true, color: "FFFFFF", fontFace: "Calibri" });
-
-    const imgItem = imageDataUrls[idx] || imageDataUrls[0] || null;
-    const hasImg = Boolean(imgItem);
-    const bulletLines = (s.bullets.length ? s.bullets : ["Poin utama dari materi sumber."])
-      .slice(0, 6)
-      .map(b => ({ text: b, options: { bullet: true, breakLine: true } }));
-
-    if (isAlt && hasImg) {
-      slide.addShape(pptx.ShapeType.roundRect, { x: 0.55, y: 1.2, w: 4.65, h: 5.2, fill: { color: "FFFBEB" }, line: { color: "FDE047", width: 1 } });
-      slide.addImage({ data: imgItem.dataUrl, x: 0.75, y: 1.4, w: 4.25, h: 4.8, sizing: { type: "contain", w: 4.25, h: 4.8 } });
-      slide.addText(bulletLines, { x: 5.5, y: 1.25, w: 7.25, h: 5.2, fontSize: 15, color: "1E293B", lineSpacingMultiple: 1.28, fontFace: "Calibri", valign: "top" });
+    const s = page(d.title);
+    if (layout === "two_column") {
+      [d.left, d.right].forEach((col, i) => {
+        const x = 0.65 + i * 6.15;
+        card(s, x, 1.55, 5.9, 5.1);
+        s.addShape(pptx.ShapeType.rect, { x: x + 0.3, y: 1.8, w: 0.08, h: 0.45, fill: { color: i ? YEL : RED } });
+        s.addText(str(col && col.heading), { x: x + 0.5, y: 1.75, w: 5.2, h: 0.55, fontSize: 19, bold: true, color: INK, fontFace: FONT });
+        body(s, col && col.points, x + 0.3, 2.55, 5.3, 3.9, 16);
+      });
+    } else if (layout === "stats" && arr(d.stats).length) {
+      const items = d.stats.slice(0, 4), w = (12.05 - 0.25 * (items.length - 1)) / items.length;
+      items.forEach((it, i) => {
+        const x = 0.65 + i * (w + 0.25);
+        card(s, x, 2.2, w, 3.2);
+        s.addShape(pptx.ShapeType.rect, { x, y: 2.2, w, h: 0.1, fill: { color: i % 2 ? YEL : RED } });
+        s.addText(str(it.value), { x: x + 0.15, y: 2.7, w: w - 0.3, h: 1.3, fontSize: 36, bold: true, color: RED, align: "center", fontFace: FONT, fit: "shrink" });
+        s.addText(str(it.label), { x: x + 0.15, y: 4.1, w: w - 0.3, h: 1, fontSize: 15, color: MUTED, align: "center", fontFace: FONT, valign: "top", fit: "shrink" });
+      });
+    } else if (layout === "chart" && arr(d.labels).length && arr(d.series).length) {
+      const type = d.chartType === "line" ? pptx.ChartType.line : d.chartType === "pie" ? pptx.ChartType.pie : pptx.ChartType.bar;
+      const data = d.series.map(x => ({ name: str(x.name) || "Data", labels: d.labels.map(str), values: arr(x.values).map(v => Number(v) || 0) }));
+      const note = str(d.note), pie = d.chartType === "pie";
+      s.addChart(type, data, { x: 0.65, y: 1.5, w: note ? 8.6 : 12.05, h: 5.2, chartColors: [RED, YEL, INK, "F97316", "16A34A", "2563EB"], showLegend: pie || data.length > 1, legendPos: "b", showValue: !pie, showPercent: pie, dataLabelFontSize: 11, catAxisLabelFontSize: 12, valAxisLabelFontSize: 11 });
+      if (note) { card(s, 9.5, 1.7, 3.2, 4.8, "FEF9C3"); s.addText(note, { x: 9.7, y: 1.9, w: 2.8, h: 4.4, fontSize: 15, color: INK, fontFace: FONT, valign: "middle", fit: "shrink" }); }
+    } else if (layout === "timeline" && arr(d.steps).length) {
+      const steps = d.steps.slice(0, 5), w = 12.05 / steps.length;
+      s.addShape(pptx.ShapeType.rect, { x: 0.65 + w / 2, y: 2.47, w: w * (steps.length - 1) || 0.01, h: 0.06, fill: { color: YEL } });
+      steps.forEach((st, i) => {
+        const x = 0.65 + i * w;
+        s.addText(String(i + 1), { shape: pptx.ShapeType.ellipse, x: x + w / 2 - 0.4, y: 2.1, w: 0.8, h: 0.8, fill: { color: RED }, color: "FFFFFF", bold: true, fontSize: 18, align: "center", fontFace: FONT });
+        s.addText(str(st.label), { x: x + 0.1, y: 3.15, w: w - 0.2, h: 0.7, fontSize: 16, bold: true, color: INK, align: "center", fontFace: FONT, fit: "shrink" });
+        s.addText(str(st.text), { x: x + 0.1, y: 3.9, w: w - 0.2, h: 2.5, fontSize: 13, color: MUTED, align: "center", valign: "top", fontFace: FONT, fit: "shrink" });
+      });
     } else {
-      slide.addShape(pptx.ShapeType.roundRect, { x: 0.55, y: 1.2, w: hasImg ? 7.35 : 12.2, h: 5.2, fill: { color: "FFFFFF" }, line: { color: "F1E8D8", width: 1 } });
-      slide.addText(bulletLines, { x: 0.8, y: 1.4, w: hasImg ? 6.85 : 11.7, h: 4.8, fontSize: 15, color: "1E293B", lineSpacingMultiple: 1.28, fontFace: "Calibri", valign: "top" });
-      if (hasImg) {
-        slide.addImage({ data: imgItem.dataUrl, x: 8.15, y: 1.25, w: 4.6, h: 5.1, sizing: { type: "contain", w: 4.6, h: 5.1 } });
-      }
+      const img = images.length > 1 ? images[1 + idx % (images.length - 1)] : images[0];
+      const points = arr(d.points).length ? d.points : arr(d.stats).map(x => `${str(x.value)} ${str(x.label)}`);
+      card(s, 0.65, 1.55, img ? 7.3 : 12.05, 5.1);
+      body(s, points, 0.95, 1.85, img ? 6.7 : 11.45, 4.5);
+      if (img) place(s, img, 8.2, 1.55, 4.5, 5.1);
     }
-
-    slide.addText("Maju Jaya Stationery — AI Office Toolbox", { x: 0.55, y: 6.98, w: 12.2, h: 0.28, fontSize: 10, color: "64748B", fontFace: "Calibri" });
   });
 
-  const blob = await pptx.write({ outputType: "blob" });
-  return {
-    name: `Maju-Jaya-Presentasi-${Date.now()}.pptx`,
-    url: URL.createObjectURL(blob)
+  return pptx.write({ outputType: "blob" });
+}
+
+/* ===== XLSX & DOCX (dirakit dengan JSZip bawaan pptxgen.bundle) ===== */
+const xml = s => esc(str(s));
+const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+const NS_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const relsXml = list => `${XML_HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${list.map(([type, target], i) => `<Relationship Id="rId${i + 1}" Type="${NS_REL}/${type}" Target="${target}"/>`).join("")}</Relationships>`;
+const typesXml = parts => `${XML_HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${parts.map(([name, type]) => `<Override PartName="/${name}" ContentType="application/vnd.openxmlformats-officedocument.${type}+xml"/>`).join("")}</Types>`;
+
+function colName(n) {
+  let s = "";
+  for (n++; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s;
+  return s;
+}
+
+/* Rumus yang bisa mengirim data keluar tidak dijalankan, hanya ditulis sebagai teks */
+const UNSAFE_FORMULA = /HYPERLINK|WEBSERVICE|IMPORT|FILTERXML|ENCODEURL|DDE|CALL|REGISTER|EXEC|\||https?:/i;
+
+function buildXlsx(spec) {
+  const zip = new window.JSZip();
+  const used = new Set();
+  const sheets = arr(spec.sheets).filter(Boolean).map((sh, i) => {
+    let name = str(sh.name).replace(/[\[\]:*?\/\\']/g, " ").trim().slice(0, 28) || "Sheet" + (i + 1);
+    if (used.has(name.toLowerCase())) name += " " + (i + 1);
+    used.add(name.toLowerCase());
+    return { ...sh, name };
+  });
+
+  sheets.forEach((sh, i) => {
+    const headers = arr(sh.headers), body = arr(sh.rows).map(arr), total = arr(sh.total);
+    const all = [headers, ...body];
+    if (total.length) all.push(total);
+    const cols = Math.max(1, ...all.map(r => r.length));
+    const cell = (v, ref, r) => {
+      const bold = r === 0 ? 1 : (total.length && r === all.length - 1) ? 2 : 0;
+      if (v === null || v === undefined || v === "") return `<c r="${ref}" s="${bold === 1 ? 1 : bold ? 5 : 0}"/>`;
+      const num = typeof v === "number" && Number.isFinite(v);
+      const formula = typeof v === "string" && v.startsWith("=") && !UNSAFE_FORMULA.test(v);
+      const style = bold === 1 ? 1 : (num || formula) ? (bold ? 6 : (num && !Number.isInteger(v)) ? 4 : 3) : bold ? 5 : 0;
+      if (num) return `<c r="${ref}" s="${style}"><v>${v}</v></c>`;
+      if (formula) return `<c r="${ref}" s="${style}"><f>${xml(v.slice(1))}</f></c>`;
+      return `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
+    };
+    const widths = Array.from({ length: cols }, (_, c) => Math.min(48, Math.max(12, ...all.map(r => str(r[c]).startsWith("=") ? 14 : str(r[c]).length + 4))));
+    const rows = all.map((r, ri) => `<row r="${ri + 1}">${Array.from({ length: cols }, (_, c) => cell(r[c], colName(c) + (ri + 1), ri)).join("")}</row>`).join("");
+    zip.file(`xl/worksheets/sheet${i + 1}.xml`, `${XML_HEAD}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${widths.map((w, c) => `<col min="${c + 1}" max="${c + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData>${body.length ? `<autoFilter ref="A1:${colName(cols - 1)}${body.length + 1}"/>` : ""}<pageMargins left="0.5" right="0.5" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape"/></worksheet>`);
+  });
+
+  const xf = (num, font, fill) => `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>`;
+  const side = n => `<${n} style="thin"><color rgb="FFE7DCC4"/></${n}>`;
+  zip.file("xl/styles.xml", `${XML_HEAD}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC81D25"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFEF9C3"/></patternFill></fill></fills><borders count="2"><border/><border>${side("left")}${side("right")}${side("top")}${side("bottom")}</border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="7">${xf(0,0,0)}${xf(0,1,2)}${xf(0,0,0)}${xf(3,0,0)}${xf(4,0,0)}${xf(0,2,3)}${xf(3,2,3)}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`);
+  zip.file("xl/workbook.xml", `${XML_HEAD}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${NS_REL}"><bookViews><workbookView/></bookViews><sheets>${sheets.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets><calcPr fullCalcOnLoad="1"/></workbook>`);
+  zip.file("xl/_rels/workbook.xml.rels", relsXml([...sheets.map((_, i) => ["worksheet", `worksheets/sheet${i + 1}.xml`]), ["styles", "styles.xml"]]));
+  zip.file("_rels/.rels", relsXml([["officeDocument", "xl/workbook.xml"]]));
+  zip.file("[Content_Types].xml", typesXml([["xl/workbook.xml", "spreadsheetml.sheet.main"], ["xl/styles.xml", "spreadsheetml.styles"], ...sheets.map((_, i) => [`xl/worksheets/sheet${i + 1}.xml`, "spreadsheetml.worksheet"])]));
+  return zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+
+function buildDocx(spec) {
+  const zip = new window.JSZip();
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const run = (t, rpr) => str(t).split("\n").map((l, i) => `<w:r>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ""}${i ? "<w:br/>" : ""}<w:t xml:space="preserve">${xml(l)}</w:t></w:r>`).join("");
+  const para = (t, ppr, rpr) => `<w:p>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ""}${run(t, rpr)}</w:p>`;
+  const ALIGN = { left: "left", center: "center", right: "right", justify: "both" };
+  const lists = []; /* tiap daftar bernomor mulai lagi dari 1 */
+
+  const table = b => {
+    const all = [arr(b.headers), ...arr(b.rows).map(arr)].filter(r => r.length);
+    if (!all.length) return "";
+    const cols = Math.max(...all.map(r => r.length)), w = Math.floor(9026 / cols);
+    const border = ["top", "left", "bottom", "right", "insideH", "insideV"].map(n => `<w:${n} w:val="single" w:sz="4" w:color="BFBFBF"/>`).join("");
+    const hasHead = arr(b.headers).length > 0;
+    const rows = all.map((r, ri) => `<w:tr>${ri === 0 && hasHead ? "<w:trPr><w:tblHeader/></w:trPr>" : ""}${Array.from({ length: cols }, (_, c) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${ri === 0 && hasHead ? '<w:shd w:val="clear" w:fill="FEF08A"/>' : ""}</w:tcPr>${para(r[c], '<w:spacing w:after="0"/>', ri === 0 && hasHead ? "<w:b/>" : "")}</w:tc>`).join("")}</w:tr>`).join("");
+    return `<w:tbl><w:tblPr><w:tblW w:w="${w * cols}" w:type="dxa"/><w:tblBorders>${border}</w:tblBorders><w:tblCellMar><w:left w:w="100" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${w}"/>`.repeat(cols)}</w:tblGrid>${rows}</w:tbl>${para("")}`;
   };
+
+  const blocks = arr(spec.blocks).filter(Boolean);
+  const first = blocks[0];
+  const skipTitle = first && str(first.text).trim().toLowerCase() === str(spec.title).trim().toLowerCase();
+  const isLetter = /^surat\b/i.test(str(spec.title));
+  let content = isLetter || !str(spec.title) ? "" : para(spec.title, '<w:pStyle w:val="Title"/>');
+  (skipTitle && !isLetter ? blocks.slice(1) : blocks).forEach(b => {
+    if (b.type === "table") content += table(b);
+    else if (b.type === "heading") content += para(b.text, '<w:pStyle w:val="Heading1"/>');
+    else if (b.type === "bullets" || b.type === "numbered") {
+      let id = 1;
+      if (b.type === "numbered") { lists.push(lists.length + 2); id = lists[lists.length - 1]; }
+      arr(b.items).forEach(t => content += para(t, `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${id}"/></w:numPr><w:spacing w:after="60"/>`));
+    } else content += para(b.text, `<w:jc w:val="${ALIGN[b.align] || "left"}"/>`);
+  });
+
+  zip.file("word/document.xml", `${XML_HEAD}<w:document ${W}><w:body>${content}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`);
+  const style = (id, name, ppr, rpr) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr>${ppr}</w:pPr><w:rPr>${rpr}</w:rPr></w:style>`;
+  zip.file("word/styles.xml", `${XML_HEAD}<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${style("Title", "Title", '<w:jc w:val="center"/><w:spacing w:after="320"/>', '<w:b/><w:sz w:val="32"/>')}${style("Heading1", "heading 1", '<w:keepNext/><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="0"/>', '<w:b/><w:color w:val="A5141B"/><w:sz w:val="26"/>')}</w:styles>`);
+  const abs = (id, fmt, text) => `<w:abstractNum w:abstractNumId="${id}"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${text}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum>`;
+  zip.file("word/numbering.xml", `${XML_HEAD}<w:numbering ${W}>${abs(0, "bullet", "•")}${abs(1, "decimal", "%1.")}<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>${lists.map(id => `<w:num w:numId="${id}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>`).join("")}</w:numbering>`);
+  zip.file("word/_rels/document.xml.rels", relsXml([["styles", "styles.xml"], ["numbering", "numbering.xml"]]));
+  zip.file("_rels/.rels", relsXml([["officeDocument", "word/document.xml"]]));
+  zip.file("[Content_Types].xml", typesXml([["word/document.xml", "wordprocessingml.document.main"], ["word/styles.xml", "wordprocessingml.styles"], ["word/numbering.xml", "wordprocessingml.numbering"]]));
+  return zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+}
+
+/* Dari jawaban AI menjadi {summary, artifact, plain} */
+async function makeResult(format, rawText, files, fallbackTitle) {
+  if (format === "text") return { summary: rawText, artifact: null, plain: false };
+  let spec = extractJson(rawText), plain = false;
+  if (!validSpec(format, spec)) {
+    spec = specFromText(format, rawText, fallbackTitle);
+    plain = true;
+  }
+  spec.title = str(spec.title) || fallbackTitle;
+  const blob = format === "pptx" ? await buildPptx(spec, files)
+    : format === "xlsx" ? await buildXlsx(spec)
+    : await buildDocx(spec);
+  return { summary: describeSpec(format, spec), artifact: { name: fileName(spec.title, format), url: URL.createObjectURL(blob) }, plain };
 }
 
 function renderCategories() {
@@ -991,87 +1207,81 @@ $("cycle-lang").onclick = () => {
   toast("Bahasa output: " + sel.value);
 };
 
+/* Mengembalikan pesan bila bahan belum cukup */
+function missingInput(tasks, extra, files) {
+  if (tasks.some(t => t.id.startsWith("img-")) && !files.some(f => String(f.type).startsWith("image/"))) return "Unggah gambar dulu untuk pekerjaan Image & Visual.";
+  if (!files.length && !extra && tasks.some(t => /^(xls|doc|ppt)-|^adm-/.test(t.id))) return "Unggah file, atau tulis bahan/datanya di Instruksi Tambahan.";
+  return "";
+}
+
+async function requestGenerate(format, tasks, extra, language) {
+  const form = new FormData();
+  form.append("tasks", JSON.stringify(tasks.map(t => ({ id: t.id, title: t.title }))));
+  form.append("extra", buildBackgroundDirective(format, extra));
+  form.append("language", language);
+  form.append("modelMode", APP_CONFIG.MODEL_MODE);
+  state.files.forEach(f => form.append("files", f, f.name));
+  const res = await fetch(apiBase() + "/api/generate", { method: "POST", body: form });
+  if (!res.ok) throw new Error(await parseErrorResponse(res));
+  const data = await res.json();
+  const text = data.resultText || data.output || "";
+  if (!text) throw new Error("AI tidak mengirim jawaban. Coba lagi.");
+  return { text, artifacts: arr(data.artifacts) };
+}
+
+function addArtifact(box, a) {
+  if (!a || !a.url) return;
+  const link = document.createElement("a");
+  link.className = "btn-red";
+  link.style.padding = "6px 12px";
+  link.style.fontSize = "11px";
+  link.href = a.url;
+  link.download = a.name || "hasil-maju-jaya";
+  link.textContent = `⬇ Unduh ${a.name || "File"}`;
+  box.append(link);
+  box.classList.remove("hidden");
+}
+
 $("generate").onclick = async () => {
   const tasks = [...state.checked.values()];
   const extra = $("extra").value.trim();
   const language = $("language").value;
-  const base = apiBase();
-  const mode = detectOutputMode(tasks, extra);
-  const payloadExtra = buildBackgroundDirective(mode, extra);
+  const problem = missingInput(tasks, extra, state.files);
+  if (problem) return setStatus("err", "⚠️ <span>" + esc(problem) + "</span>");
 
+  const artBox = $("artifacts");
+  artBox.innerHTML = "";
+  artBox.classList.add("hidden");
+  state.outputText = "";
+  $("output-text").textContent = "";
   $("generate").disabled = true;
-  setStatus("loading", "⏳ <span>Sedang memproses permintaan di latar belakang...</span>");
 
-  try {
-    let data;
-    if (!base) {
-      await new Promise(r => setTimeout(r, 650));
-      data = {
-        resultText: "Hasil pemrosesan awal Maju Jaya Stationery siap digunakan.",
-        artifacts: []
-      };
-    } else {
-      const form = new FormData();
-      form.append("tasks", JSON.stringify(tasks.map(t => ({ id: t.id, title: t.title }))));
-      form.append("extra", payloadExtra);
-      form.append("language", language);
-      form.append("modelMode", APP_CONFIG.MODEL_MODE);
-      state.files.forEach(f => form.append("files", f, f.name));
+  const jobs = planOutputs(tasks, extra);
+  const summaries = [], errors = [];
+  let plainUsed = false;
 
-      const res = await fetch(base + "/api/generate", { method: "POST", body: form });
-      if (!res.ok) {
-        const detail = await parseErrorResponse(res);
-        throw new Error(detail);
-      }
-      data = await res.json();
+  for (const [i, job] of jobs.entries()) {
+    setStatus("loading", `⏳ <span>Sedang membuat ${job.format === "text" ? "hasil" : "file " + job.format.toUpperCase()} (${i + 1}/${jobs.length})...</span>`);
+    try {
+      const reply = await requestGenerate(job.format, job.tasks, extra, language);
+      const result = await makeResult(job.format, reply.text, state.files, job.tasks[0]?.title || "Hasil Maju Jaya");
+      plainUsed = plainUsed || result.plain;
+      summaries.push(result.summary);
+      addArtifact(artBox, result.artifact);
+      reply.artifacts.forEach(a => addArtifact(artBox, a));
+      state.outputText = summaries.join("\n\n———\n\n");
+      $("output-placeholder").classList.add("hidden");
+      $("output-text").classList.remove("hidden");
+      $("output-text").textContent = state.outputText;
+    } catch (err) {
+      errors.push(`${job.format.toUpperCase()}: ${err.message || "Kesalahan koneksi"}`);
     }
-
-    const rawText = data.resultText || data.output || "";
-    const artBox = $("artifacts");
-    artBox.innerHTML = "";
-    const artifacts = Array.isArray(data.artifacts) ? [...data.artifacts] : [];
-
-    if (mode === "pptx" && rawText) {
-      const pptFile = await createPptxFile({
-        text: rawText,
-        files: state.files,
-        title: tasks[0]?.title || "Presentasi Maju Jaya"
-      });
-      artifacts.unshift({ name: pptFile.name, url: pptFile.url });
-    } else if (mode === "table" && rawText) {
-      const csvFile = createCsvArtifact(rawText);
-      artifacts.unshift({ name: csvFile.name, url: csvFile.url });
-    }
-
-    state.outputText = rawText;
-    $("output-placeholder").classList.add("hidden");
-    $("output-text").classList.remove("hidden");
-    $("output-text").textContent = state.outputText || "Tidak ada teks output.";
-
-    if (artifacts.length) {
-      artBox.classList.remove("hidden");
-      artifacts.forEach(a => {
-        if (!a || !a.url) return;
-        const link = document.createElement("a");
-        link.className = "btn-red";
-        link.style.padding = "6px 12px";
-        link.style.fontSize = "11px";
-        link.href = a.url;
-        link.download = a.name || "hasil-maju-jaya";
-        link.textContent = `⬇ Unduh ${a.name || "File"}`;
-        artBox.append(link);
-      });
-    } else {
-      artBox.classList.add("hidden");
-    }
-
-    setStatus("ok", "✅ <span><strong>Selesai!</strong> Hasil sudah masuk ke Area Output.</span>");
-    toast("Hasil berhasil dibuat");
-  } catch (err) {
-    setStatus("err", "⚠️ <span>Gagal memproses: " + esc(err.message || "Kesalahan koneksi") + "</span>");
-  } finally {
-    updateSummary();
   }
+
+  if (errors.length) setStatus("err", "⚠️ <span>Gagal memproses " + esc(errors.join(" | ")) + "</span>");
+  else if (plainUsed) setStatus("ok", "✅ <span>File jadi, tetapi dengan tata letak sederhana. Klik Generate sekali lagi untuk hasil yang lebih lengkap.</span>");
+  else setStatus("ok", "✅ <span><strong>Selesai!</strong> File siap diunduh di bawah.</span>");
+  updateSummary();
 };
 
 $("copy-out").onclick = async () => {
@@ -1159,7 +1369,8 @@ $("chat-send").onclick = async () => {
   if (!text && !state.chatFiles.length) return;
   const attachedCopy = [...state.chatFiles];
   const names = attachedCopy.map(f => f.name);
-  const mode = detectOutputMode([], text);
+  const wantsFile = /\b(buat|buatkan|bikin|bikinkan|susun|jadikan|ubah|konversi|generate|create|make)/i.test(text);
+  const mode = (wantsFile && formatsFromText(text)[0]) || "text";
   const outgoingMessage = buildBackgroundDirective(mode, text);
 
   pushBubble("user", text + (names.length ? `\n[File: ${names.join(", ")}]` : ""));
@@ -1190,17 +1401,11 @@ $("chat-send").onclick = async () => {
     const data = await res.json();
     const replyText = data.reply || data.resultText || "Respons diterima.";
 
-    let art = null;
-    if (mode === "pptx") {
-      try {
-        art = await createPptxFile({ text: replyText, files: attachedCopy, title: "Presentasi AI Chat" });
-      } catch {}
-    } else if (mode === "table") {
-      art = createCsvArtifact(replyText);
-    }
+    const result = await makeResult(mode, replyText, attachedCopy, "Hasil AI Chat");
+    const art = result.artifact;
 
     b.textContent = "";
-    b.append(document.createTextNode(replyText));
+    b.append(document.createTextNode(result.summary));
     if (art && art.url) {
       const br = document.createElement("div");
       const link = document.createElement("a");
