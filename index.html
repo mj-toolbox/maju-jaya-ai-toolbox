@@ -1226,7 +1226,7 @@ async function requestGenerate(format, tasks, extra, language) {
   const data = await res.json();
   const text = data.resultText || data.output || "";
   if (!text) throw new Error("AI tidak mengirim jawaban. Coba lagi.");
-  return { text, artifacts: arr(data.artifacts) };
+  return { text, artifacts: arr(data.artifacts), warning: data.warning };
 }
 
 function addArtifact(box, a) {
@@ -1258,7 +1258,7 @@ $("generate").onclick = async () => {
 
   const jobs = planOutputs(tasks, extra);
   const summaries = [], errors = [];
-  let plainUsed = false;
+  let plainUsed = false, warning = "";
 
   for (const [i, job] of jobs.entries()) {
     setStatus("loading", `⏳ <span>Sedang membuat ${job.format === "text" ? "hasil" : "file " + job.format.toUpperCase()} (${i + 1}/${jobs.length})...</span>`);
@@ -1266,6 +1266,7 @@ $("generate").onclick = async () => {
       const reply = await requestGenerate(job.format, job.tasks, extra, language);
       const result = await makeResult(job.format, reply.text, state.files, job.tasks[0]?.title || "Hasil Maju Jaya");
       plainUsed = plainUsed || result.plain;
+      warning = reply.warning || warning;
       summaries.push(result.summary);
       addArtifact(artBox, result.artifact);
       reply.artifacts.forEach(a => addArtifact(artBox, a));
@@ -1279,6 +1280,7 @@ $("generate").onclick = async () => {
   }
 
   if (errors.length) setStatus("err", "⚠️ <span>Gagal memproses " + esc(errors.join(" | ")) + "</span>");
+  else if (warning) setStatus("err", "⚠️ <span>File jadi, tetapi perhatikan: " + esc(warning) + "</span>");
   else if (plainUsed) setStatus("ok", "✅ <span>File jadi, tetapi dengan tata letak sederhana. Klik Generate sekali lagi untuk hasil yang lebih lengkap.</span>");
   else setStatus("ok", "✅ <span><strong>Selesai!</strong> File siap diunduh di bawah.</span>");
   updateSummary();
