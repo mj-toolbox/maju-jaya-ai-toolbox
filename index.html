@@ -1012,7 +1012,7 @@ function buildXlsx(spec) {
 function buildDocx(spec) {
   const zip = new window.JSZip();
   const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-  const run = (t, rpr) => str(t).split("\n").map((l, i) => `<w:r>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ""}${i ? "<w:br/>" : ""}<w:t xml:space="preserve">${xml(l)}</w:t></w:r>`).join("");
+  const run = (t, rpr) => str(t).split("\n").map((l, i) => `<w:r>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ""}${i ? "<w:br/>" : ""}${l.split("\t").map(part => `<w:t xml:space="preserve">${xml(part)}</w:t>`).join("<w:tab/>")}</w:r>`).join("");
   const para = (t, ppr, rpr) => `<w:p>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ""}${run(t, rpr)}</w:p>`;
   const ALIGN = { left: "left", center: "center", right: "right", justify: "both" };
   const lists = []; /* tiap daftar bernomor mulai lagi dari 1 */
@@ -1030,7 +1030,7 @@ function buildDocx(spec) {
   const blocks = arr(spec.blocks).filter(Boolean);
   const first = blocks[0];
   const skipTitle = first && str(first.text).trim().toLowerCase() === str(spec.title).trim().toLowerCase();
-  const isLetter = /^surat\b/i.test(str(spec.title));
+  const isLetter = spec.letter || /^surat\b/i.test(str(spec.title));
   let content = isLetter || !str(spec.title) ? "" : para(spec.title, '<w:pStyle w:val="Title"/>');
   (skipTitle && !isLetter ? blocks.slice(1) : blocks).forEach(b => {
     if (b.type === "table") content += table(b);
@@ -1039,12 +1039,16 @@ function buildDocx(spec) {
       let id = 1;
       if (b.type === "numbered") { lists.push(lists.length + 2); id = lists[lists.length - 1]; }
       arr(b.items).forEach(t => content += para(t, `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${id}"/></w:numPr><w:spacing w:after="60"/>`));
-    } else content += para(b.text, `<w:jc w:val="${ALIGN[b.align] || "left"}"/>`);
+    } else {
+      const text = isLetter ? str(b.text).replace(/^([\p{L}.]+(?: [\p{L}.]+){0,2}) *: +(?=\S)/gmu, "$1\t: ") : b.text;
+      const tabs = text !== b.text && str(text).includes("\t") ? '<w:tabs><w:tab w:val="left" w:pos="2268"/></w:tabs>' : "";
+      content += para(text, `${tabs}<w:jc w:val="${ALIGN[b.align] || "left"}"/>`);
+    }
   });
 
   zip.file("word/document.xml", `${XML_HEAD}<w:document ${W}><w:body>${content}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`);
   const style = (id, name, ppr, rpr) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr>${ppr}</w:pPr><w:rPr>${rpr}</w:rPr></w:style>`;
-  zip.file("word/styles.xml", `${XML_HEAD}<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${style("Title", "Title", '<w:jc w:val="center"/><w:spacing w:after="320"/>', '<w:b/><w:sz w:val="32"/>')}${style("Heading1", "heading 1", '<w:keepNext/><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="0"/>', '<w:b/><w:color w:val="A5141B"/><w:sz w:val="26"/>')}</w:styles>`);
+  zip.file("word/styles.xml", `${XML_HEAD}<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="${isLetter ? 24 : 22}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="${isLetter ? 300 : 264}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${style("Title", "Title", '<w:jc w:val="center"/><w:spacing w:after="320"/>', '<w:b/><w:sz w:val="32"/>')}${style("Heading1", "heading 1", '<w:keepNext/><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="0"/>', '<w:b/><w:color w:val="A5141B"/><w:sz w:val="26"/>')}</w:styles>`);
   const abs = (id, fmt, text) => `<w:abstractNum w:abstractNumId="${id}"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${text}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum>`;
   zip.file("word/numbering.xml", `${XML_HEAD}<w:numbering ${W}>${abs(0, "bullet", "•")}${abs(1, "decimal", "%1.")}<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>${lists.map(id => `<w:num w:numId="${id}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>`).join("")}</w:numbering>`);
   zip.file("word/_rels/document.xml.rels", relsXml([["styles", "styles.xml"], ["numbering", "numbering.xml"]]));
@@ -1230,6 +1234,7 @@ async function makeResult(format, rawText, files, fallbackTitle) {
     plain = true;
   }
   spec.title = str(spec.title) || fallbackTitle;
+  spec.letter = fallbackTitle === "Buat surat resmi";
   const blob = format === "pptx" ? await buildPptx(spec, files)
     : format === "xlsx" ? await buildXlsx(spec)
     : await buildDocx(spec);
@@ -1443,7 +1448,9 @@ async function appendEditImages(form, files) {
 async function requestGenerate(format, tasks, extra, language) {
   const form = new FormData();
   form.append("tasks", JSON.stringify(tasks.map(t => ({ id: t.id, title: t.title }))));
-  form.append("extra", buildBackgroundDirective(format, extra));
+  const letterRule = tasks.some(t => t.id === "adm-letter") ? `
+Susun sebagai surat resmi lengkap ukuran A4, sekitar 200-300 kata, dengan urutan blok: tempat dan tanggal (rata kanan); Nomor, Lampiran, Perihal (satu paragraf, tiap baris dipisah \\n); tujuan surat; salam pembuka; kalimat pengantar; data diri (satu paragraf, tiap baris berbentuk "Label: isi"); 2-3 paragraf isi yang sopan (rata kiri-kanan) mencakup alasan, lama atau waktu, pengaturan pekerjaan, dan lampiran bila relevan; penutup; "Hormat saya," lalu tiga baris kosong (\\n\\n\\n) dan nama. Jangan mengarang tanggal, nomor, atau diagnosis; tulis [LENGKAPI].` : "";
+  form.append("extra", buildBackgroundDirective(format, extra + letterRule));
   form.append("language", language);
   form.append("modelMode", APP_CONFIG.MODEL_MODE);
   if (format === "image") await appendEditImages(form, state.files);
