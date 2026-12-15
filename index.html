@@ -641,7 +641,9 @@ const state = {
   checked: new Map(),
   files: [],
   chatFiles: [],
-  outputText: ""
+  outputText: "",
+  filesUsed: false,
+  tasksUsed: false
 };
 
 const $ = id => document.getElementById(id);
@@ -678,11 +680,11 @@ async function parseErrorResponse(res) {
 /* ===== PEMBUAT FILE: AI merancang isi (JSON), browser merakit file asli ===== */
 const FORMAT_BY_TASK = {
   "img-ppt":"pptx","ppt-doc":"pptx","ppt-data":"pptx","ppt-fix":"pptx",
-  "xls-analyze":"xlsx","xls-clean":"xlsx","xls-extract":"xlsx","img-extract":"xlsx",
+  "xls-analyze":"docx","xls-clean":"xlsx","xls-extract":"xlsx","img-extract":"xlsx",
   "xls-report":"docx","img-analyze":"docx",
   "doc-sum":"docx","doc-extract":"docx","doc-format":"docx","doc-trans":"docx","doc-new":"docx",
   "adm-letter":"docx","adm-report":"docx","adm-minutes":"docx","adm-sop":"docx","adm-summary":"docx",
-  "img-edit":"text"
+  "img-edit":"image"
 };
 
 function formatsFromText(t) {
@@ -731,6 +733,7 @@ Aturan: tulis dokumen lengkap siap pakai sesuai bentuknya (surat, laporan, notul
 
 function buildBackgroundDirective(format, extraText) {
   const note = String(extraText || "").trim();
+  if (format === "image") return note;
   if (format === "text") return note || "Sajikan jawaban yang jelas, rapi, dan siap dipakai.";
   return `${note ? "Instruksi user: " + note + "\n\n" : ""}PENTING - format jawaban: balas HANYA satu objek JSON valid, tanpa penjelasan dan tanpa blok kode. Gunakan data dari file dan instruksi; jangan mengarang angka. Bentuk JSON:\n${SCHEMAS[format]}`;
 }
@@ -981,6 +984,7 @@ function buildXlsx(spec) {
     const cell = (v, ref, r) => {
       const bold = r === 0 ? 1 : (total.length && r === all.length - 1) ? 2 : 0;
       if (v === null || v === undefined || v === "") return `<c r="${ref}" s="${bold === 1 ? 1 : bold ? 5 : 0}"/>`;
+      if (v instanceof Date) return `<c r="${ref}" s="7"><v>${v.getTime() / 86400000 + 25569}</v></c>`;
       const num = typeof v === "number" && Number.isFinite(v);
       const formula = typeof v === "string" && v.startsWith("=") && !UNSAFE_FORMULA.test(v);
       const style = bold === 1 ? 1 : (num || formula) ? (bold ? 6 : (num && !Number.isInteger(v)) ? 4 : 3) : bold ? 5 : 0;
@@ -988,14 +992,14 @@ function buildXlsx(spec) {
       if (formula) return `<c r="${ref}" s="${style}"><f>${xml(v.slice(1))}</f></c>`;
       return `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
     };
-    const widths = Array.from({ length: cols }, (_, c) => Math.min(48, Math.max(12, ...all.map(r => str(r[c]).startsWith("=") ? 14 : str(r[c]).length + 4))));
+    const widths = Array.from({ length: cols }, (_, c) => Math.min(48, Math.max(12, ...all.map(r => r[c] instanceof Date || str(r[c]).startsWith("=") ? 14 : str(r[c]).length + 4))));
     const rows = all.map((r, ri) => `<row r="${ri + 1}">${Array.from({ length: cols }, (_, c) => cell(r[c], colName(c) + (ri + 1), ri)).join("")}</row>`).join("");
     zip.file(`xl/worksheets/sheet${i + 1}.xml`, `${XML_HEAD}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${widths.map((w, c) => `<col min="${c + 1}" max="${c + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData>${body.length ? `<autoFilter ref="A1:${colName(cols - 1)}${body.length + 1}"/>` : ""}<pageMargins left="0.5" right="0.5" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape"/></worksheet>`);
   });
 
   const xf = (num, font, fill) => `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>`;
   const side = n => `<${n} style="thin"><color rgb="FFE7DCC4"/></${n}>`;
-  zip.file("xl/styles.xml", `${XML_HEAD}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC81D25"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFEF9C3"/></patternFill></fill></fills><borders count="2"><border/><border>${side("left")}${side("right")}${side("top")}${side("bottom")}</border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="7">${xf(0,0,0)}${xf(0,1,2)}${xf(0,0,0)}${xf(3,0,0)}${xf(4,0,0)}${xf(0,2,3)}${xf(3,2,3)}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`);
+  zip.file("xl/styles.xml", `${XML_HEAD}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC81D25"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFEF9C3"/></patternFill></fill></fills><borders count="2"><border/><border>${side("left")}${side("right")}${side("top")}${side("bottom")}</border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="8">${xf(0,0,0)}${xf(0,1,2)}${xf(0,0,0)}${xf(3,0,0)}${xf(4,0,0)}${xf(0,2,3)}${xf(3,2,3)}${xf(14,0,0)}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`);
   zip.file("xl/workbook.xml", `${XML_HEAD}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${NS_REL}"><bookViews><workbookView/></bookViews><sheets>${sheets.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets><calcPr fullCalcOnLoad="1"/></workbook>`);
   zip.file("xl/_rels/workbook.xml.rels", relsXml([...sheets.map((_, i) => ["worksheet", `worksheets/sheet${i + 1}.xml`]), ["styles", "styles.xml"]]));
   zip.file("_rels/.rels", relsXml([["officeDocument", "xl/workbook.xml"]]));
@@ -1047,9 +1051,177 @@ function buildDocx(spec) {
   return zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
 }
 
+/* DOCX/XLSX/PPTX adalah file ZIP berisi XML */
+function openZip(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const view = new DataView(buffer);
+  let end = bytes.length - 22;
+  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error("file rusak atau bukan format Office modern");
+
+  const entries = new Map();
+  let p = view.getUint32(end + 16, true);
+  for (let i = view.getUint16(end + 10, true); i > 0; i--) {
+    const method = view.getUint16(p + 10, true);
+    const size = view.getUint32(p + 20, true);
+    const nameLen = view.getUint16(p + 28, true);
+    const local = view.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + nameLen));
+    entries.set(name, { method, size, local });
+    p += 46 + nameLen + view.getUint16(p + 30, true) + view.getUint16(p + 32, true);
+  }
+
+  return {
+    names: [...entries.keys()],
+    async read(name) {
+      const e = entries.get(name);
+      if (!e) return "";
+      const start = e.local + 30 + view.getUint16(e.local + 26, true) + view.getUint16(e.local + 28, true);
+      const data = bytes.subarray(start, start + e.size);
+      if (e.method === 0) return new TextDecoder().decode(data);
+      const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+      const decoder = new TextDecoder();
+      let out = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return out + decoder.decode();
+        out += decoder.decode(value, { stream: true });
+        if (out.length > 8_000_000) throw new Error("isi file terlalu besar");
+      }
+    },
+  };
+}
+
+function unxml(s) {
+  const map = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+  return s.replace(/&(#x?[0-9a-f]+|\w+);/gi, (all, k) => {
+    if (k[0] !== "#") return map[k] ?? all;
+    const code = k[1] === "x" ? parseInt(k.slice(2), 16) : Number(k.slice(1));
+    return code <= 0x10ffff ? String.fromCodePoint(code) : all;
+  });
+}
+
+async function readXlsx(buffer) {
+  const zip = openZip(buffer);
+  const plain = async (n) => (await zip.read(n)).replace(/<(\/?)[A-Za-z]+:/g, "<$1");
+  const attr = (tag, key) => (tag.match(new RegExp(`(?:^|\\s)${key}="([^"]*)"`)) || [])[1] || "";
+  const textOf = (s) => unxml((s.replace(/<rPh[\s\S]*?<\/rPh>/g, "").match(/<t(?: [^>]*)?>[^<]*<\/t>/g) || []).map((t) => t.replace(/<[^>]+>/g, "")).join(""));
+
+  const shared = ((await plain("xl/sharedStrings.xml")).match(/<si>[\s\S]*?<\/si>/g) || []).map(textOf);
+
+  // Sel tanggal tersimpan sebagai angka; kenali dari format angkanya
+  const styles = await plain("xl/styles.xml");
+  const custom = new Map((styles.match(/<numFmt [^>]*>/g) || []).map((t) => [attr(t, "numFmtId"), unxml(attr(t, "formatCode"))]));
+  const xfs = ((styles.match(/<cellXfs[\s\S]*?<\/cellXfs>/) || [""])[0].match(/<xf [^>]*>/g) || []).map((t) => attr(t, "numFmtId"));
+  const isDate = (s) => {
+    const id = Number(xfs[s] || 0);
+    if ((id >= 14 && id <= 17) || id === 22) return true;
+    const code = custom.get(String(id));
+    return Boolean(code) && /[dy]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]|\\./g, ""));
+  };
+
+  const rels = new Map(((await plain("xl/_rels/workbook.xml.rels")).match(/<Relationship [^>]*>/g) || []).map((t) => [attr(t, "Id"), attr(t, "Target")]));
+  let out = "";
+  for (const sheet of (await plain("xl/workbook.xml")).match(/<sheet [^>]*>/g) || []) {
+    const target = rels.get(attr(sheet, "r:id") || attr(sheet, "id")) || "";
+    const xml = await plain(target.startsWith("/") ? target.slice(1) : "xl/" + target);
+    out += `--- Sheet: ${unxml(attr(sheet, "name"))} ---\n`;
+    for (const row of xml.match(/<row[\s>][\s\S]*?<\/row>/g) || []) {
+      const cells = [];
+      for (const [, a, inner = ""] of row.matchAll(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const col = [...(attr(a, "r").match(/^[A-Z]+/) || ["A"])[0]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+        const type = attr(a, "t");
+        const raw = (inner.match(/<v>([^<]*)<\/v>/) || [])[1];
+        let value = "";
+        if (type === "inlineStr") value = textOf(inner);
+        else if (!raw) value = unxml(((inner.match(/<f>([^<]*)<\/f>/) || [])[1] || "").replace(/^(?=.)/, "="));
+        else if (type === "s") value = shared[Number(raw)] || "";
+        else if ((!type || type === "n") && isDate(Number(attr(a, "s")))) value = new Date(Math.round((Number(raw) - 25569) * 86400000)).toISOString().slice(0, 10);
+        else value = unxml(raw);
+        cells[col] = /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+      }
+      if (cells.some(Boolean)) out += Array.from(cells, (c) => c || "").join(",") + "\n";
+          }
+  }
+  return out;
+}
+
+/* ===== Rapikan tabel: dikerjakan di browser, tanpa AI, semua baris diproses ===== */
+function parseCsv(text) {
+  const firstLine = text.split("\n", 1)[0];
+  const sep = firstLine.split(";").length > firstLine.split(",").length ? ";" : firstLine.includes("\t") ? "\t" : ",";
+  const rows = [];
+  let row = [], cell = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch !== '"') cell += ch;
+      else if (text[i + 1] === '"') { cell += '"'; i++; }
+      else quoted = false;
+    } else if (ch === '"' && !cell) quoted = true;
+    else if (ch === sep) { row.push(cell); cell = ""; }
+    else if (ch === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+    else if (ch !== "\r") cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+function cleanValue(v) {
+  const s = String(v ?? "").replace(/\s+/g, " ").trim();
+  if (/^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(s)) return Number(s);
+  if (/^rp\.?\s?(\d{1,3}(\.\d{3})+|\d+)$/i.test(s)) return Number(s.replace(/^rp\.?\s?|\./gi, ""));
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const d = new Date(s + "T00:00:00Z");
+    if (!isNaN(d)) return d;
+  }
+  return s;
+}
+
+async function cleanTables(files) {
+  const inputs = [];
+  for (const f of files) {
+    if (extOf(f.name) === "csv") {
+      inputs.push({ name: f.name.replace(/\.csv$/i, ""), rows: parseCsv((await f.text()).replace(/^﻿/, "")) });
+      continue;
+    }
+    const parts = (await readXlsx(await f.arrayBuffer())).split(/^--- Sheet: (.*) ---\n/m);
+    for (let i = 1; i < parts.length; i += 2) inputs.push({ name: parts[i], rows: parseCsv(parts[i + 1]) });
+  }
+
+  const sheets = [], removed = [], report = [];
+  for (const input of inputs) {
+    let rows = input.rows.map(r => r.map(cleanValue)).filter(r => r.some(c => c !== ""));
+    if (!rows.length) continue;
+    const filled = r => r.filter(c => c !== "").length;
+    const widest = Math.max(...rows.slice(0, 10).map(filled));
+    const headerAt = rows.findIndex(r => filled(r) === widest);
+    const titleRows = rows.slice(0, headerAt);
+    rows = rows.slice(headerAt);
+    const width = Math.max(...rows.map(r => r.length));
+    const keep = [...Array(width).keys()].filter(c => rows.some(r => (r[c] ?? "") !== ""));
+    const [head, ...body] = rows.map(r => keep.map(c => r[c] ?? ""));
+    const headers = head.map((v, i) => { const s = String(v) || "Kolom " + (i + 1); return s[0].toUpperCase() + s.slice(1); });
+    const seen = new Set(), unique = [];
+    let duplicates = 0;
+    body.forEach(r => {
+      const key = JSON.stringify(r);
+      if (seen.has(key)) { duplicates++; removed.push([input.name, r.map(c => c instanceof Date ? c.toISOString().slice(0, 10) : c).join(" | ")]); }
+      else { seen.add(key); unique.push(r); }
+    });
+    sheets.push({ name: input.name, headers, rows: unique });
+    report.push(`• ${input.name}: ${unique.length} baris, ${duplicates} duplikat dibuang` + (titleRows.length ? `, ${titleRows.length} baris judul di atas tabel dilepas` : ""));
+  }
+  if (!sheets.length) throw new Error("Tidak ada tabel yang bisa dibaca.");
+  if (removed.length) sheets.push({ name: "Duplikat dihapus", headers: ["Sheet", "Isi baris"], rows: removed });
+  const blob = await buildXlsx({ sheets });
+  const base = files[0].name.replace(/\.[^.]+$/, "");
+  return { summary: "🧹 TABEL DIRAPIKAN\n" + report.join("\n"), artifact: { name: fileName(base + " rapi", "xlsx"), url: URL.createObjectURL(blob) }, plain: false };
+}
+
 /* Dari jawaban AI menjadi {summary, artifact, plain} */
 async function makeResult(format, rawText, files, fallbackTitle) {
-  if (format === "text") return { summary: rawText, artifact: null, plain: false };
+  if (format === "text" || format === "image") return { summary: rawText, artifact: null, plain: false };
   let spec = extractJson(rawText), plain = false;
   if (!validSpec(format, spec)) {
     spec = specFromText(format, rawText, fallbackTitle);
@@ -1104,9 +1276,13 @@ function renderTasks() {
     `;
     const cb = label.querySelector("input");
     cb.addEventListener("change", () => {
+      const startNew = state.tasksUsed && cb.checked;
+      if (startNew) state.checked.clear();
+      state.tasksUsed = false;
       if (cb.checked) state.checked.set(task.id, task);
       else state.checked.delete(task.id);
       label.classList.toggle("checked", cb.checked);
+      if (startNew) { clearOutput(); renderTasks(); }
       renderCategories();
       updateSummary();
     });
@@ -1122,6 +1298,28 @@ function updateSummary() {
     : "Pilih satu atau beberapa pekerjaan sesuai kebutuhan Anda.";
   const ready = n > 0 || (state.files.length > 0 && $("extra").value.trim().length > 0);
   $("generate").disabled = !ready;
+}
+
+function clearOutput() {
+  state.outputText = "";
+  $("output-text").textContent = "";
+  $("output-text").classList.add("hidden");
+  $("output-placeholder").classList.remove("hidden");
+  $("artifacts").innerHTML = "";
+  $("artifacts").classList.add("hidden");
+  setStatus("", "⚡ <span><strong>Keterangan:</strong> Hasil akan ditampilkan di bawah ini setelah proses selesai.</span>");
+}
+
+/* Unggahan setelah Generate dianggap bahan baru: file lama diganti */
+function addWorkFiles(fileList) {
+  const incoming = [...fileList];
+  if (!incoming.length) return 0;
+  if (state.filesUsed) {
+    state.files = [];
+    state.filesUsed = false;
+  }
+  clearOutput();
+  return addFiles(incoming, state.files);
 }
 
 function addFiles(fileList, target) {
@@ -1176,7 +1374,7 @@ function renderFiles() {
 
 $("browse").onclick = () => $("files").click();
 $("files").onchange = e => {
-  const n = addFiles(e.target.files, state.files);
+  const n = addWorkFiles(e.target.files);
   e.target.value = "";
   renderFiles();
   if (n) toast(`${n} file ditambahkan`);
@@ -1186,13 +1384,15 @@ const dz = $("drop");
 ["dragenter","dragover"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add("drag"); }));
 ["dragleave","drop"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove("drag"); }));
 dz.addEventListener("drop", e => {
-  const n = addFiles(e.dataTransfer.files, state.files);
+  const n = addWorkFiles(e.dataTransfer.files);
   renderFiles();
   if (n) toast(`${n} file ditambahkan`);
 });
 
 $("reset-checks").onclick = () => {
   state.checked.clear();
+  state.tasksUsed = false;
+  clearOutput();
   renderCategories();
   renderTasks();
   updateSummary();
@@ -1209,9 +1409,33 @@ $("cycle-lang").onclick = () => {
 
 /* Mengembalikan pesan bila bahan belum cukup */
 function missingInput(tasks, extra, files) {
+  if (tasks.some(t => t.id === "img-edit") && !extra) return "Tulis perubahan yang diinginkan di Instruksi Tambahan.";
   if (tasks.some(t => t.id.startsWith("img-")) && !files.some(f => String(f.type).startsWith("image/"))) return "Unggah gambar dulu untuk pekerjaan Image & Visual.";
   if (!files.length && !extra && tasks.some(t => /^(xls|doc|ppt)-|^adm-/.test(t.id))) return "Unggah file, atau tulis bahan/datanya di Instruksi Tambahan.";
   return "";
+}
+
+/* Model edit gambar gratis hanya menerima gambar di bawah 512x512 */
+async function appendEditImages(form, files) {
+  const images = files.filter(f => String(f.type).startsWith("image/")).slice(0, 4);
+  for (const [i, f] of images.entries()) {
+    const bmp = await createImageBitmap(f);
+    const k = Math.min(1, 511 / Math.max(bmp.width, bmp.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.floor(bmp.width * k));
+    canvas.height = Math.max(1, Math.floor(bmp.height * k));
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.92));
+    form.append("files", blob, `gambar-${i}.jpg`);
+    if (i === 0) {
+      const side = v => String(Math.max(256, Math.round(v * 1024 / Math.max(bmp.width, bmp.height) / 16) * 16));
+      form.append("width", side(bmp.width));
+      form.append("height", side(bmp.height));
+    }
+  }
 }
 
 async function requestGenerate(format, tasks, extra, language) {
@@ -1220,7 +1444,8 @@ async function requestGenerate(format, tasks, extra, language) {
   form.append("extra", buildBackgroundDirective(format, extra));
   form.append("language", language);
   form.append("modelMode", APP_CONFIG.MODEL_MODE);
-  state.files.forEach(f => form.append("files", f, f.name));
+  if (format === "image") await appendEditImages(form, state.files);
+  else state.files.forEach(f => form.append("files", f, f.name));
   const res = await fetch(apiBase() + "/api/generate", { method: "POST", body: form });
   if (!res.ok) throw new Error(await parseErrorResponse(res));
   const data = await res.json();
@@ -1255,6 +1480,7 @@ $("generate").onclick = async () => {
   state.outputText = "";
   $("output-text").textContent = "";
   $("generate").disabled = true;
+  state.filesUsed = true; /* unggahan berikutnya mengganti bahan ini, juga bila gagal */
 
   const jobs = planOutputs(tasks, extra);
   const summaries = [], errors = [];
@@ -1263,8 +1489,11 @@ $("generate").onclick = async () => {
   for (const [i, job] of jobs.entries()) {
     setStatus("loading", `⏳ <span>Sedang membuat ${job.format === "text" ? "hasil" : "file " + job.format.toUpperCase()} (${i + 1}/${jobs.length})...</span>`);
     try {
-      const reply = await requestGenerate(job.format, job.tasks, extra, language);
-      const result = await makeResult(job.format, reply.text, state.files, job.tasks[0]?.title || "Hasil Maju Jaya");
+      const local = !extra && state.files.length && job.tasks.length &&
+        job.tasks.every(t => t.id === "xls-clean") && state.files.every(f => ["xlsx", "csv"].includes(extOf(f.name)));
+      const reply = local ? { artifacts: [] } : await requestGenerate(job.format, job.tasks, extra, language);
+      const result = local ? await cleanTables(state.files)
+        : await makeResult(job.format, reply.text, state.files, job.tasks[0]?.title || "Hasil Maju Jaya");
       plainUsed = plainUsed || result.plain;
       warning = reply.warning || warning;
       summaries.push(result.summary);
@@ -1274,6 +1503,14 @@ $("generate").onclick = async () => {
       $("output-placeholder").classList.add("hidden");
       $("output-text").classList.remove("hidden");
       $("output-text").textContent = state.outputText;
+      if (job.format === "image") reply.artifacts.forEach(a => {
+        const img = document.createElement("img");
+        img.src = a.url;
+        img.alt = "Hasil edit";
+        img.style.cssText = "display:block;max-width:100%;margin-top:8px;border-radius:8px";
+        $("output-text").append(img);
+      });
+      state.filesUsed = state.tasksUsed = true;
     } catch (err) {
       errors.push(`${job.format.toUpperCase()}: ${err.message || "Kesalahan koneksi"}`);
     }
